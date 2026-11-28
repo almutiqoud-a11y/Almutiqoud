@@ -116,7 +116,7 @@ HALLS.forEach((h) => watchAuction((a) => {
   const el = document.getElementById('hs-' + h.id); if (!el) return;
   if (a && a.status === 'live') { el.className = 'hall-st live'; el.innerHTML = '<i></i>مباشر الآن'; }
   else if (a && a.startAt && a.status !== 'ended' && a.startAt > Date.now() - 864e5) { el.className = 'hall-st'; el.textContent = new Date(a.startAt).toLocaleString('ar-SA', { weekday: 'long', hour: 'numeric', minute: '2-digit' }); }
-  else { el.className = 'hall-st none'; el.textContent = 'لا يوجد مزاد'; }
+  else { el.className = 'hall-st none'; el.textContent = a && a.status === 'ended' ? 'انتهى المزاد' : 'لا يوجد مزاد'; }
 }, h.id));
 const p2 = (n) => String(n).padStart(2, '0');
 setInterval(() => {

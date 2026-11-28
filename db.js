@@ -173,7 +173,26 @@ export async function watchAuction(cb, hall = 'riyadh') {
   hall = hallOf(hall).id;
   if (DEMO) { const f = () => cb(hall === 'riyadh' ? { ...demo.auction } : demoHalls[hall] ? { ...demoHalls[hall] } : null); demo.subs.add(f); f(); return () => demo.subs.delete(f); }
   const { db, F } = await init();
-  return F.onSnapshot(F.doc(db, 'auctions', hallDoc(hall)), (s) => cb(s.exists() ? { ...s.data(), startAt: ms(s.data().startAt) } : null));
+  // «مباشر» فقط إذا كان المنتج المعروض ما زال مفتوحاً — بعد انتهائه تصبح الحالة «انتهى»
+  let a = null, lot = null, lotId = null, unLot = null, timer = null;
+  const lotLive = () => lot && lot.status === 'live' && (!lot.endsAt || Date.now() < lot.endsAt + 3000);
+  const emit = () => {
+    if (!a) return cb(null);
+    const live = a.status === 'live' && a.currentLotId && lotLive();
+    cb({ ...a, status: a.status === 'live' ? (live ? 'live' : (a.currentLotId && !lot ? 'live' : 'ended')) : a.status });
+  };
+  const unAu = F.onSnapshot(F.doc(db, 'auctions', hallDoc(hall)), (s) => {
+    a = s.exists() ? { ...s.data(), startAt: ms(s.data().startAt) } : null;
+    const id = a && a.status === 'live' ? a.currentLotId || null : null;
+    if (id !== lotId) {
+      if (unLot) unLot(); unLot = null; lot = null; lotId = id;
+      if (id) unLot = F.onSnapshot(F.doc(db, 'lots', id), (x) => { lot = x.exists() ? { ...x.data(), endsAt: ms(x.data().endsAt) } : { status: 'gone' }; emit(); }, () => { lot = { status: 'gone' }; emit(); });
+    }
+    emit();
+  });
+  // عند انتهاء الوقت تتحدّث الحالة حتى قبل إغلاق المنتج
+  timer = setInterval(() => { if (lot && lot.status === 'live' && lot.endsAt && Date.now() > lot.endsAt + 3000) emit(); }, 5000);
+  return () => { unAu(); if (unLot) unLot(); clearInterval(timer); };
 }
 
 export async function watchLot(id, cb) {

@@ -117,7 +117,7 @@ $('incs').onclick = (e) => { const b = e.target.closest('.inc'); if (b) { inc = 
 paintIncs();
 
 watchAuction(async (a) => {
-  $('hallState').textContent = !a ? 'لا يوجد مزاد في هذه القاعة حالياً' : a.status === 'live' ? (a.title ? 'المزاد مباشر الآن — ' + a.title : 'المزاد مباشر الآن') : a.startAt && a.status !== 'ended' ? 'المزاد القادم: ' + new Date(a.startAt).toLocaleString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }) : 'لا يوجد مزاد في هذه القاعة حالياً';
+  $('hallState').textContent = !a ? 'لا يوجد مزاد في هذه القاعة حالياً' : a.status === 'ended' ? 'انتهى المزاد — بانتظار المنتج التالي' : a.status === 'live' ? (a.title ? 'المزاد مباشر الآن — ' + a.title : 'المزاد مباشر الآن') : a.startAt && a.status !== 'ended' ? 'المزاد القادم: ' + new Date(a.startAt).toLocaleString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }) : 'لا يوجد مزاد في هذه القاعة حالياً';
   lotTotal = a?.lotTotal || 0; auTitle = a?.title || '';
   const id = a?.currentLotId || null;
   const liveId = a?.status === 'live' ? id : null;
