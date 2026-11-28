@@ -546,3 +546,8 @@ tbody tr:nth-child(even){background:var(--soft)}
 .bc-msg{margin:0;max-width:260px;background:#0d0d0d;color:#fff;font-size:13px;padding:8px 12px;border-radius:12px}
 .bc-msg.hidden{display:none}
 #lvGo.btn-gold{background:#0d0d0d;color:#fff;border-color:#0d0d0d;border-radius:999px}
+/* أثناء البث: الفيديو يملأ الشاشة البيج كلها ما عدا الشريط العودي */
+.scr.is-live .hallnm,.scr.is-live .top{display:none!important}
+.scr.is-live{padding:0 0 5px!important;gap:5px!important}
+.scr.is-live .scr-live{border-radius:0}
+.scr.is-live .tbl{margin:0 5px}
