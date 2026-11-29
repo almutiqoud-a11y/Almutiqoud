@@ -139,7 +139,8 @@ watchLots((ls) => {
 }, HALL);
 
 onCurrentUser(async (u) => {
-  $('vGate').classList.toggle('hidden', !!u); $('aucWrap').classList.toggle('locked', !u);
+  // القاعة مفتوحة للجميع للمشاهدة؛ التسجيل يُطلب فقط عند الضغط على «زد»
+  $('vGate').classList.add('hidden'); $('aucWrap').classList.remove('locked');
   joinRoom(u, HALL); paint(); paintPaddles();
   unWins && unWins(); myWins = []; drawWins();
   if (u) unWins = await watchMyWins(u.uid, (ws) => { myWins = ws; drawWins(); });

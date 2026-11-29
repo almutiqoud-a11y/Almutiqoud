@@ -20,6 +20,20 @@
 .dir-card h3{font-size:21px}
 .badge{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;background:var(--raised);color:var(--gold-dark);border:1px solid var(--line2)}
 .badge.tr{background:var(--gold);color:var(--on-gold);border-color:var(--gold)}
+.add-head{display:flex;align-items:center;justify-content:space-between;width:100%;background:none;border:0;padding:0;font:inherit;font-family:var(--fh);font-size:22px;font-weight:700;color:var(--gold-dark);cursor:pointer;min-height:44px}
+.add-plus{width:38px;height:38px;display:grid;place-items:center;border-radius:50%;background:#B8913F;color:#1E140B;font-size:24px;line-height:1;transition:transform .2s}
+#addBox.open .add-plus{transform:rotate(45deg)}
+.mine-foot{margin-top:auto;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line2);padding-top:10px}
+.mine-st{margin:0;font-size:13px}
+.card-bar{display:flex;gap:6px;flex-wrap:wrap}
+.cb{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 10px;border-radius:12px;border:1px solid #C9A45C;background:#fff;color:#5A3D16;font:600 14px/1 inherit;font-family:inherit;cursor:pointer;text-decoration:none;white-space:nowrap}
+.cb-gold{background:#B8913F;border-color:#B8913F;color:#1E140B}
+.cb-ic{flex:0 0 40px;padding:0}
+.cb-live{background:#0d0d0d;border-color:#0d0d0d;color:#fff}
+.cb-live-ready{background:#B3261E;border-color:#B3261E;color:#fff;animation:lvpulse 1.6s infinite}
+@keyframes lvpulse{50%{box-shadow:0 0 0 6px rgba(179,38,30,.18)}}
+.cb-red{color:#B3261E;border-color:#E3B4AE}
+.cb:focus-visible{outline:3px solid #2A1A0E;outline-offset:2px}
 .auc-box{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px dashed var(--line2);border-radius:12px;background:#FBF6EC;margin-top:4px}
 .dir-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
 .lst .imgs{position:relative;aspect-ratio:4/3;background:var(--raised) url(mark_gold.png) center/56px auto no-repeat}
@@ -76,16 +90,9 @@
     </section>
 
     <section data-p="mine" class="hidden">
-      <div class="layout">
-        <main>
-          <div class="panel" id="trLive" style="margin-bottom:22px"></div>
-          <h2 style="font-size:26px;color:var(--gold-dark);margin-bottom:14px">منتجاتي</h2>
-          <div class="grid g4" id="mineGrid"></div>
-          <p class="muted hidden" id="mineEmpty">لم تضف منتجات بعد.</p>
-        </main>
-        <aside>
-          <form class="panel gold form" id="lf" novalidate>
-            <h2 style="margin:0">إضافة / تعديل منتج</h2>
+      <div class="panel gold" id="addBox" style="margin-bottom:24px">
+        <button type="button" class="add-head" id="addToggle" aria-expanded="false" aria-controls="lf"><span id="addTitle">إضافة منتج</span><span class="add-plus" aria-hidden="true">+</span></button>
+          <form class="form hidden" id="lf" novalidate style="margin-top:14px">
             <input type="hidden" name="id">
             <label class="field">اسم المنتج<input name="name" required></label>
             <label class="field">الوصف<textarea name="desc" rows="3" placeholder="النوع، المنشأ، الدرجة، الكمية المتاحة…"></textarea></label>
@@ -106,10 +113,12 @@
             <div class="msg hidden" id="lfMsg"></div>
             <p class="muted" style="margin:0;font-size:13px" id="comNote">عمولة المنصة 5% ثابتة على كل بيع: المزاد والجملة والتجزئة.</p>
             <button class="btn btn-gold" type="submit">حفظ المنتج</button>
-            <button class="btn btn-line btn-sm hidden" type="button" id="lfReset">إلغاء التعديل</button>
+            <button class="btn btn-line btn-sm" type="button" id="lfReset">إلغاء</button>
           </form>
-        </aside>
       </div>
+      <h2 style="font-size:26px;color:var(--gold-dark);margin-bottom:14px">منتجاتي</h2>
+      <div class="grid g3" id="mineGrid"></div>
+      <p class="muted hidden" id="mineEmpty">لم تضف منتجات بعد — اضغط «إضافة منتج».</p>
     </section>
   </div>
 </main>
@@ -173,7 +182,7 @@ const waNum = (p) => { p = String(p || '').replace(/[^\d+]/g, ''); if (p.startsW
 async function load() {
   [dir, lst] = await Promise.all([getDirectory(), getListings()]);
   watchMyLots(currentUser.uid, (ls) => { myLots = ls; drawMine(); });
-  import('./live.js').then((m) => m.mountTraderLive($('trLive'), currentUser));
+  import('./live.js').then((m) => m.watchMyLiveReq(currentUser.uid, (r) => { myReq = r; drawMine(); }));
   drawDir(); drawLst(); drawMine();
 }
 $('dq').oninput = drawDir; $('dc').onchange = drawDir; $('lq').oninput = drawLst; $('lc').onchange = drawLst;
@@ -216,7 +225,7 @@ function card(p, mine) {
       ${p.hall && HALL_NM[p.hall] ? `<span class="badge" style="align-self:flex-start">للمزاد في ${HALL_NM[p.hall]}</span>` : ''}
       ${p.desc ? `<p class="muted" style="margin:0;font-size:14px;white-space:pre-line">${esc(p.desc)}</p>` : ''}
       <div class="price"><b>${p.price != null ? fmt(p.price) + ' ريال' : 'السعر عند التواصل'}</b><span class="muted">${esc(p.unit || '')}</span></div>
-      ${mine ? `${aucBlock(p)}<div style="display:flex;gap:8px;margin-top:auto"><button class="btn btn-line btn-sm" data-edit="${esc(p.id)}">تعديل</button><button class="btn btn-line btn-sm" data-del="${esc(p.id)}">حذف</button></div>`
+      ${mine ? mineFoot(p)
         : contactBtns(p)}
     </div></article>`;
 }
@@ -229,6 +238,40 @@ function contactBtns(p) {
 }
 // حالة منتج التاجر في المزاد + أزراره
 var myLots = [];
+// شريط سفلي واحد لمنتج التاجر: حالة المزاد + عرض في المزاد + بث مباشر + تعديل + حذف
+const IC = {
+  auc: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m14 4 6 6M11 7l6 6M4 20l7-7M9 9l6 6M13.5 4.5l6 6-3 3-6-6z"/></svg>',
+  live: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>',
+  edit: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  del: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+};
+function mineFoot(p) {
+  const l = myLots.filter((x) => x.listingId === p.id).sort((a, b) => (b.no || 0) - (a.no || 0))[0];
+  const hn = l ? hallOf(l.hall).name : '';
+  let st = '', act = `<button type="button" class="cb cb-gold" data-aucadd="${esc(p.id)}">${IC.auc}<span>عرض في المزاد</span></button>`;
+  if (l && l.status === 'unsold') st = '<span class="muted">انتهى المزاد السابق بدون بيع</span>';
+  if (l && l.status === 'queued') { st = `<b class="gold">في المنتجات التالية</b> — ${hn} • يبدأ من ${fmt(l.openPrice)} ريال • ${l.lotMinutes || 5} دقائق`; act = `<button type="button" class="cb cb-gold" data-aucgo="${esc(l.id)}">▶<span>بدء المزاد</span></button><button type="button" class="cb" data-aucwd="${esc(l.id)}"><span>سحب</span></button>`; }
+  if (l && l.status === 'live') { st = `<b style="color:#B3261E">● مباشر الآن</b> — ${hn} • ${fmt(l.currentPrice)} ريال`; act = `<a class="cb cb-gold" href="auction.html?hall=${esc(l.hall)}">${IC.auc}<span>افتح القاعة</span></a>`; }
+  if (l && l.status === 'sold') st = `<b class="gold">بيع في المزاد</b> — ${hn} بمبلغ ${fmt(l.currentPrice)} ريال للمضرب ${esc(l.leaderPaddle)}`;
+  return `<div class="mine-foot">${st ? `<p class="mine-st">${st}</p>` : ''}<div class="card-bar">${act}
+    ${liveBtn(p)}
+    <button type="button" class="cb cb-ic" data-edit="${esc(p.id)}" aria-label="تعديل" title="تعديل">${IC.edit}</button>
+    <button type="button" class="cb cb-ic cb-red" data-del="${esc(p.id)}" aria-label="حذف" title="حذف">${IC.del}</button></div></div>`;
+}
+// زر البث: أسود قبل الموافقة، أحمر بعد الموافقة (يفتح القاعة للبث)
+var myReq = null;
+function liveBtn(p) {
+  if (myReq && myReq.status === 'approved') return `<a class="cb cb-live-ready" href="auction.html?hall=${esc(myReq.hall)}">● <span>ابدأ البث — ${hallOf(myReq.hall).name}</span></a>`;
+  if (myReq && myReq.status === 'pending') return `<button type="button" class="cb cb-live" data-live="${esc(p.id)}">${IC.live}<span>بانتظار الموافقة</span></button>`;
+  return `<button type="button" class="cb cb-live" data-live="${esc(p.id)}">${IC.live}<span>بث مباشر</span></button>`;
+}
+function askLive(p) {
+  const o = document.createElement('div'); o.className = 'overlay';
+  o.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="البث المباشر" style="max-width:460px"><button class="icon-btn close" aria-label="إغلاق">×</button><div id="lvBoxM"></div></div>`;
+  document.body.appendChild(o);
+  const close = () => o.remove(); o.querySelector('.close').onclick = close; o.addEventListener('click', (e) => { if (e.target === o) close(); });
+  import('./live.js').then((m) => m.mountTraderLive(o.querySelector('#lvBoxM'), currentUser, { hall: p.hall || 'riyadh', title: p.name }));
+}
 function aucBlock(p) {
   const l = myLots.filter((x) => x.listingId === p.id).sort((a, b) => (b.no || 0) - (a.no || 0))[0];
   const box = (inner) => `<div class="auc-box">${inner}</div>`;
@@ -276,7 +319,9 @@ document.addEventListener('click', async (e) => {
   const c = e.target.closest('#lstGrid [data-chat]');
   if (c) { const p = lst.find((x) => x.owner === c.dataset.chat); startChat({ uid: p.owner, name: p.ownerName, company: '' }, c.dataset.topic); return; }
   const ed = e.target.closest('[data-edit]');
-  if (ed) { const p = lst.find((x) => x.id === ed.dataset.edit); const f = $('lf'); f.id.value = p.id; f.name.value = p.name; f.desc.value = p.desc || ''; f.price.value = p.price ?? ''; f.hall.value = p.hall || ''; f.unit.value = p.unit || 'تولة عود (14 جم)'; if (!f.unit.value) f.unit.value = 'تولة عود (14 جم)'; f.video.value = p.video || ''; imgs = (p.images || []).slice(); drawSlots(); $('lfReset').classList.remove('hidden'); f.scrollIntoView({ behavior: 'smooth' }); return; }
+  if (ed) { const p = lst.find((x) => x.id === ed.dataset.edit); const f = $('lf'); f.id.value = p.id; f.name.value = p.name; f.desc.value = p.desc || ''; f.price.value = p.price ?? ''; f.hall.value = p.hall || ''; f.unit.value = p.unit || 'تولة عود (14 جم)'; if (!f.unit.value) f.unit.value = 'تولة عود (14 جم)'; f.video.value = p.video || ''; imgs = (p.images || []).slice(); drawSlots(); openForm(true); return; }
+  const lv = e.target.closest('[data-live]');
+  if (lv) { const p = lst.find((x) => x.id === lv.dataset.live); askLive(p); return; }
   const aa = e.target.closest('[data-aucadd]');
   if (aa) { const p = lst.find((x) => x.id === aa.dataset.aucadd); if (await askPledge()) askAuction(p); return; }
   const ag = e.target.closest('[data-aucgo]');
@@ -313,7 +358,11 @@ $('vidPick').onchange = (e) => {
   if (v.size > MAX_VIDEO_MB * 1048576) { toast(`حجم الفيديو أكبر من ${MAX_VIDEO_MB} ميجا`); return; }
   vidFile = v; $('lf').video.value = ''; $('vidState').textContent = `✓ ${v.name} (${(v.size / 1048576).toFixed(1)} ميجا) — يُرفع عند الحفظ`;
 };
-$('lfReset').onclick = () => { vidFile = null; $('vidState').textContent = ''; $('lf').reset(); $('lf').id.value = ''; imgs = []; drawSlots(); $('lfReset').classList.add('hidden'); };
+// نموذج الإضافة/التعديل يظهر عند الحاجة ويختفي بعد الحفظ
+function openForm(edit) { $('lf').classList.remove('hidden'); $('addToggle').setAttribute('aria-expanded', 'true'); $('addBox').classList.add('open'); $('addTitle').textContent = edit ? 'تعديل المنتج' : 'إضافة منتج'; $('addBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function closeForm() { $('lf').classList.add('hidden'); $('addToggle').setAttribute('aria-expanded', 'false'); $('addBox').classList.remove('open'); $('addTitle').textContent = 'إضافة منتج'; }
+$('addToggle').onclick = async () => { if (!$('lf').classList.contains('hidden')) { $('lfReset').click(); return; } if (await askPledge()) openForm(false); };
+$('lfReset').onclick = () => { vidFile = null; $('vidState').textContent = ''; $('lf').reset(); $('lf').id.value = ''; imgs = []; drawSlots(); closeForm(); };
 $('lf').onsubmit = async (e) => {
   e.preventDefault(); const f = e.target, m = $('lfMsg');
   const d = { name: f.name.value.trim(), desc: f.desc.value.trim(), price: f.price.value === '' ? null : +f.price.value, unit: f.unit.value, hall: f.hall.value, video: f.video.value.trim(), images: imgs.slice(0, 4) };

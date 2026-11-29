@@ -551,3 +551,7 @@ tbody tr:nth-child(even){background:var(--soft)}
 .scr.is-live{padding:0 0 5px!important;gap:5px!important}
 .scr.is-live .scr-live{border-radius:0}
 .scr.is-live .tbl{margin:0 5px}
+.bc-dock .live-pill.ready{background:#B3261E}
+.bc-dock .live-pill.ready i{background:#fff;animation:hblink 1.2s infinite}
+.bc-dock .live-pill.pend{background:#3a3a3a}
+.bc-dock .live-pill.on{background:#0d0d0d}

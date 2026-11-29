@@ -294,14 +294,14 @@ export async function decideLive(uid, status) {
 export async function stopAnyLive() { await setLive({ on: false }); }
 
 // لوحة التاجر: طلب بث ← انتظار الموافقة ← البث من الجوال
-export function mountTraderLive(box, user) {
+export function mountTraderLive(box, user, pre = {}) {
   let bc = false;
   watchMyLiveReq(user.uid, (r) => {
     const st = r?.status;
     if (st === 'approved') {
-      if (bc) return; bc = true;
-      box.innerHTML = '<p class="msg ok" style="margin:0 0 10px">وافقت الإدارة على طلب البث ✓ — اضغط «ابدأ البث» عندما تكون جاهزاً.</p><div id="trBc"></div>';
-      mountBroadcaster(box.querySelector('#trBc'), { hall: r.hall, title: r.title, host: { uid: user.uid, name: r.name }, onEnd: () => markLiveUsed(user.uid).catch(() => {}) });
+      box.innerHTML = `<p class="msg ok" style="margin:0 0 12px">وافقت الإدارة على طلب البث ✓</p>
+        <p style="margin:0 0 12px">افتح ${hallOf(r.hall).name} واضغط الأيقونة السوداء «بدء البث» في طرف الشاشة. يظهر البث داخل شاشة المزاد ويزايد العملاء أثناءه.</p>
+        <a class="btn btn-gold" style="width:100%" href="auction.html?hall=${esc(r.hall)}">افتح القاعة وابدأ البث</a>`;
       return;
     }
     bc = false;
@@ -311,8 +311,8 @@ export function mountTraderLive(box, user) {
     box.innerHTML = `<h3 style="margin-bottom:6px">البث المباشر لمزادك</h3>
       <p class="muted" style="margin:0 0 10px;font-size:13px">اعرض منتجاتك بالصوت والصورة من جوالك. يظهر بثك في الرئيسية وداخل القاعة بعد موافقة الإدارة.</p>${note}
       ${st === 'pending' ? '<button type="button" class="btn btn-line btn-sm" id="lrCancel">إلغاء الطلب</button>' : `<form class="form" id="lrF">
-        <label class="field">القاعة<select name="hall">${HALLS.map((h) => `<option value="${h.id}">${h.name}</option>`).join('')}</select></label>
-        <label class="field">عنوان البث<input name="title" required maxlength="60" placeholder="مثال: عرض دهن عود هندي معتّق"></label>
+        <label class="field">القاعة<select name="hall">${HALLS.map((h) => `<option value="${h.id}" ${h.id === pre.hall ? 'selected' : ''}>${h.name}</option>`).join('')}</select></label>
+        <label class="field">عنوان البث<input name="title" required maxlength="60" placeholder="مثال: عرض دهن عود هندي معتّق" value="${esc(pre.title || '')}"></label>
         <label class="field">الموعد المقترح<input name="when" maxlength="60" placeholder="مثال: الليلة 9 مساءً"></label>
         <button class="btn btn-gold">أرسل طلب البث للإدارة</button><p class="msg hidden" id="lrMsg"></p></form>`}`;
     const f = box.querySelector('#lrF');
@@ -395,7 +395,22 @@ export function mountScreenLive(scr, { hall, getUser }) {
   const say = (t) => { bmsg.textContent = t; bmsg.classList.toggle('hidden', !t); if (t) setTimeout(() => bmsg.classList.add('hidden'), 6000); };
   const hostInfo = () => { const u = getUser(); return u?.isAdmin ? { hostUid: 'admin', hostName: 'المعتق للعود' } : { hostUid: u?.uid, hostName: req?.name || u?.company || u?.name || '' }; };
   const canHost = () => { const u = getUser(); return !!u && (u.isAdmin || (req && req.status === 'approved' && req.hall === hall)); };
-  const syncPill = () => pill.classList.toggle('hidden', !canHost() && !hosting);
+  // الزر أسود قبل الموافقة (يرسل طلب بث)، وأحمر بعد الموافقة (جاهز للبث)
+  const syncPill = () => {
+    const u = getUser(); const trader = !!u && (u.isAdmin || u.status === 'approved');
+    pill.classList.toggle('hidden', !trader && !hosting);
+    if (hosting) return;
+    const ready = canHost(), pend = !ready && req && req.status === 'pending';
+    goBtn.classList.toggle('ready', ready); goBtn.classList.toggle('pend', !!pend);
+    goBtn.querySelector('span').textContent = ready ? 'بدء البث' : pend ? 'بانتظار الموافقة' : 'طلب بث مباشر';
+  };
+  function askReq() {
+    const o = document.createElement('div'); o.className = 'overlay';
+    o.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="طلب بث مباشر" style="max-width:460px"><button class="icon-btn close" aria-label="إغلاق">×</button><div class="rq"></div></div>`;
+    document.body.appendChild(o);
+    const close = () => o.remove(); o.querySelector('.close').onclick = close; o.addEventListener('click', (e) => { if (e.target === o) close(); });
+    mountTraderLive(o.querySelector('.rq'), getUser(), { hall, title: scr.querySelector('#lotName')?.textContent?.trim() || '' });
+  }
   let reqWatched = null;
   setInterval(() => { const u = getUser(); if (u && !u.isAdmin && reqWatched !== u.uid) { reqWatched = u.uid; watchMyLiveReq(u.uid, (r) => { req = r; syncPill(); }); } syncPill(); }, 1000);
 
@@ -413,18 +428,18 @@ export function mountScreenLive(scr, { hall, getUser }) {
         await hClient.publish([mic, cam]);
         hosting = true; await setLive({ on: true, hall, title, startedAt: Date.now(), ...hostInfo() });
       }
-      goBtn.classList.add('on'); goBtn.querySelector('span').textContent = 'إنهاء البث'; tools.classList.remove('hidden');
+      goBtn.classList.add('on'); goBtn.classList.remove('ready'); goBtn.querySelector('span').textContent = 'إنهاء البث'; tools.classList.remove('hidden');
       showLocal();
     } catch (e) {
       console.error(e); await stopHost(true);
       say(e.code === 'notapproved' ? 'البث يحتاج موافقة الإدارة' : /PERMISSION|NotAllowed/i.test(String(e.name || e.code || e.message)) ? 'اسمح للمتصفح باستخدام الكاميرا والميكروفون' : 'تعذّر بدء البث: ' + (e.code || e.message || ''));
-    } finally { goBtn.disabled = false; if (!hosting) goBtn.querySelector('span').textContent = 'بدء البث'; }
+    } finally { goBtn.disabled = false; if (!hosting) syncPill(); }
   }
   async function stopHost(silent) {
     const was = hosting; hosting = false; paused = false;
     try { cam?.close(); mic?.close(); } catch {} cam = mic = null;
     try { await hClient?.leave(); } catch {} hClient = null;
-    goBtn.classList.remove('on'); goBtn.querySelector('span').textContent = 'بدء البث'; tools.classList.add('hidden');
+    goBtn.classList.remove('on'); tools.classList.add('hidden'); syncPill();
     tools.querySelector('[data-c=pause]').textContent = '⏸'; box.classList.remove('live-paused');
     if (was && !silent) { try { await setLive({ on: false, ...hostInfo() }); } catch {} const u = getUser(); if (u && !u.isAdmin) markLiveUsed(u.uid).catch(() => {}); }
     vid.innerHTML = '';
@@ -436,6 +451,7 @@ export function mountScreenLive(scr, { hall, getUser }) {
     else { wait.classList.remove('hidden'); wait.textContent = 'وضع العرض: تظهر الكاميرا هنا'; }
   }
   goBtn.onclick = () => {
+    if (!hosting && !canHost()) return askReq();
     if (!hosting) return startHost();
     if (!goBtn.dataset.ok) { goBtn.dataset.ok = 1; goBtn.querySelector('span').textContent = 'تأكيد الإنهاء'; setTimeout(() => { if (hosting) { delete goBtn.dataset.ok; goBtn.querySelector('span').textContent = 'إنهاء البث'; } }, 4000); return; }
     delete goBtn.dataset.ok; stopHost(false);
