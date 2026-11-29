@@ -1,5 +1,5 @@
 // البث المباشر للمزاد عبر Agora — المدير يبث من لوحة التحكم، والجميع يشاهد في الرئيسية وداخل القاعة
-import { DEMO, hallOf, admin, HALLS, watchAuction, watchLot } from './db.js';
+import { DEMO, hallOf, admin, HALLS, watchAuction, watchLot, getListings, submitToAuction, watchMyLots, startMyLot } from './db.js';
 
 const SDK = 'https://download.agora.io/sdk/release/AgoraRTC_N-4.22.2.js';
 const CHANNEL = 'almutiqoud-live';
@@ -388,7 +388,8 @@ export function mountScreenLive(scr, { hall, getUser }) {
     <div class="bc-tools hidden">
       <button type="button" class="lc" data-c="pause" aria-label="إيقاف مؤقت" title="إيقاف مؤقت">⏸</button>
       <button type="button" class="lc" data-c="flip" aria-label="تبديل الكاميرا" title="تبديل الكاميرا">🔄</button>
-      <button type="button" class="lc" data-c="mic" aria-label="كتم الصوت" title="كتم الصوت">🎙</button></div>
+      <button type="button" class="lc" data-c="mic" aria-label="كتم الصوت" title="كتم الصوت">🎙</button>
+      <button type="button" class="lc lc-gold" data-c="lot" aria-label="مزاد المنتج التالي" title="مزاد المنتج التالي">+</button></div>
     <p class="bc-msg hidden" role="alert"></p>`;
   document.body.appendChild(pill);
   const goBtn = pill.querySelector('.bc-go'), tools = pill.querySelector('.bc-tools'), bmsg = pill.querySelector('.bc-msg');
@@ -404,6 +405,48 @@ export function mountScreenLive(scr, { hall, getUser }) {
     goBtn.classList.toggle('ready', ready); goBtn.classList.toggle('pend', !!pend);
     goBtn.querySelector('span').textContent = ready ? 'بدء البث' : pend ? 'بانتظار الموافقة' : 'طلب بث مباشر';
   };
+  // ربط البث بالمزاد: لا يبدأ بث التاجر إلا ومنتجه معروض للمزايدة في الشاشة
+  let hallLotLive = false, myLots = [], lotsFor = null;
+  watchAuction((a) => { hallLotLive = !!a && a.status === 'live'; }, hall);
+  setInterval(() => { const u = getUser(); if (u && !u.isAdmin && lotsFor !== u.uid) { lotsFor = u.uid; watchMyLots(u.uid, (ls) => { myLots = ls; }); } }, 1000);
+  async function ensureLot() {
+    const u = getUser();
+    if (hallLotLive) return true;
+    if (u.isAdmin) { say('ابدأ مزاد منتج من لوحة التحكم ليتمكن الحضور من المزايدة'); return true; }
+    const q = myLots.filter((l) => l.status === 'queued' && l.hall === hall).sort((a, b) => (a.no || 0) - (b.no || 0))[0];
+    if (q) { await startMyLot(q); return true; }
+    return pickProduct();
+  }
+  function pickProduct() {
+    return new Promise(async (resolve) => {
+      const u = getUser();
+      const mine = (await getListings()).filter((x) => x.owner === u.uid);
+      const o = document.createElement('div'); o.className = 'overlay';
+      o.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="اختر منتج المزاد" style="max-width:440px"><button class="icon-btn close" aria-label="إغلاق">×</button>
+        <h2>مزاد مع البث</h2><p class="muted" style="margin-top:-4px">اختر المنتج الذي تعرضه الآن، ليزايد عليه الحضور أثناء البث.</p>
+        ${mine.length ? `<form class="form">
+          <label class="field">المنتج<select name="p">${mine.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
+          <div class="row2"><label class="field">سعر الافتتاح (ريال)<input name="price" type="number" min="1" step="1" required value="${mine[0].price ?? ''}"></label>
+          <label class="field">مدة المزاد<select name="min">${[3, 5, 10, 15, 20, 30].map((m) => `<option value="${m}" ${m === 10 ? 'selected' : ''}>${m} دقائق</option>`).join('')}</select></label></div>
+          <button class="btn btn-gold" style="width:100%">ابدأ المزاد والبث</button><p class="msg hidden" role="alert"></p></form>`
+          : `<p class="msg err">لا توجد منتجات لديك. أضف منتجاً من «التجار ← منتجاتي» أولاً.</p><a class="btn btn-gold" href="traders.html" style="width:100%">أضف منتجاً</a>`}</div>`;
+      document.body.appendChild(o);
+      const close = (v) => { o.remove(); resolve(v); };
+      o.querySelector('.close').onclick = () => close(false);
+      const f = o.querySelector('form'); if (!f) return;
+      f.p.onchange = () => { const x = mine.find((y) => y.id === f.p.value); if (x && x.price != null) f.price.value = x.price; };
+      f.onsubmit = async (e) => {
+        e.preventDefault(); const b = f.querySelector('button'); b.disabled = true;
+        try {
+          const x = mine.find((y) => y.id === f.p.value);
+          const id = await submitToAuction(u, x, { hall, openPrice: f.price.value, minutes: f.min.value });
+          await new Promise((r) => setTimeout(r, 400));
+          const l = myLots.find((y) => y.id === id) || { id, hall, openPrice: +f.price.value, lotMinutes: +f.min.value, ownerName: u.company || u.name || '' };
+          await startMyLot(l); close(true);
+        } catch (x) { console.error(x); b.disabled = false; const m = f.querySelector('.msg'); m.className = 'msg err'; m.textContent = x.code === 'busy' ? 'يوجد مزاد مباشر في القاعة الآن' : 'تعذّر بدء المزاد، حاول مرة أخرى'; }
+      };
+    });
+  }
   function askReq() {
     const o = document.createElement('div'); o.className = 'overlay';
     o.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="طلب بث مباشر" style="max-width:460px"><button class="icon-btn close" aria-label="إغلاق">×</button><div class="rq"></div></div>`;
@@ -417,6 +460,7 @@ export function mountScreenLive(scr, { hall, getUser }) {
   async function startHost() {
     goBtn.disabled = true; goBtn.querySelector('span').textContent = 'جارِ التشغيل…';
     try {
+      if (!(await ensureLot())) { goBtn.disabled = false; syncPill(); return; }
       const u = getUser(); const title = req?.title || scr.querySelector('#lotName')?.textContent?.trim() || '';
       if (DEMO) { hosting = true; await setLive({ on: true, hall, title, ...hostInfo() }); }
       else {
@@ -459,6 +503,7 @@ export function mountScreenLive(scr, { hall, getUser }) {
   tools.onclick = async (e) => {
     const b = e.target.closest('[data-c]'); if (!b) return;
     if (b.dataset.c === 'pause') { paused = !paused; try { await cam?.setEnabled(!paused); await mic?.setEnabled(!paused); } catch {} b.textContent = paused ? '▶' : '⏸'; box.classList.toggle('live-paused', paused); if (!paused) showLocal(); }
+    if (b.dataset.c === 'lot') { if (hallLotLive) { say('انتظر انتهاء مزاد المنتج الحالي'); return; } const u = getUser(); if (u.isAdmin) { say('ابدأ المنتج التالي من لوحة التحكم'); return; } try { await ensureLot(); } catch (x) { say('تعذّر بدء المزاد'); } return; }
     if (b.dataset.c === 'mic' && mic) { const m = !mic.muted; await mic.setMuted(m); b.classList.toggle('lc-off', m); }
     if (b.dataset.c === 'flip' && cam) {
       facing = facing === 'user' ? 'environment' : 'user';

@@ -504,6 +504,7 @@ export async function startMyLot(lot) {
     if (lotHall(lot) === 'riyadh' && cur && cur.status === 'live' && cur.id !== lot.id && Date.now() < cur.endsAt) throw Object.assign(new Error('busy'), { code: 'busy' });
     Object.assign(demo.lots[lot.id], { status: 'live', currentPrice: lot.openPrice, endsAt: Date.now() + min * 6e4, leaderUid: null, leaderPaddle: null, bidCount: 0 });
     if (lotHall(lot) === 'riyadh') Object.assign(demo.auction, { currentLotId: lot.id, status: 'live', title: lot.ownerName });
+    else demoHalls[lotHall(lot)] = { currentLotId: lot.id, status: 'live', title: lot.ownerName };
     demo.bids[lot.id] = []; demoEmit(); return;
   }
   const { db, F } = await init();
