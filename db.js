@@ -191,7 +191,7 @@ export async function watchAuction(cb, hall = 'riyadh') {
     emit();
   });
   // عند انتهاء الوقت تتحدّث الحالة حتى قبل إغلاق المنتج
-  timer = setInterval(() => { if (lot && lot.status === 'live' && lot.endsAt && Date.now() > lot.endsAt + 3000) emit(); }, 5000);
+  timer = setInterval(() => { if ((lot && lot.status === 'live' && lot.endsAt && Date.now() > lot.endsAt + 3000) ) emit(); }, 5000);
   return () => { unAu(); if (unLot) unLot(); clearInterval(timer); };
 }
 
@@ -205,7 +205,7 @@ export async function watchLots(cb, hall = 'riyadh') {
   hall = hallOf(hall).id;
   if (DEMO) { const f = () => cb(Object.values(demo.lots).filter((l) => lotHall(l) === hall).sort((a, b) => a.no - b.no)); demo.subs.add(f); f(); return () => demo.subs.delete(f); }
   const { db, F } = await init();
-  return F.onSnapshot(F.query(F.collection(db, 'lots'), F.orderBy('no')), (q) => cb(q.docs.map((d) => ({ id: d.id, ...d.data(), endsAt: ms(d.data().endsAt) })).filter((l) => lotHall(l) === hall)));
+  return F.onSnapshot(F.query(F.collection(db, 'lots'), F.orderBy('no')), (q) => cb(q.docs.map((d) => ({ id: d.id, ...d.data(), endsAt: ms(d.data().endsAt), schedStart: ms(d.data().schedStart), schedEnd: ms(d.data().schedEnd) })).filter((l) => lotHall(l) === hall)));
 }
 
 export async function watchBids(lotId, cb) {
@@ -469,16 +469,18 @@ export async function savePledge(user, pct) {
 
 /* ---------------- مزاد التاجر: يعرض منتجه في «المنتجات التالية» ويبدأه بنفسه ---------------- */
 // يضيف منتج التاجر إلى قائمة المنتجات التالية في القاعة التي يختارها
-export async function submitToAuction(user, listing, { hall, openPrice, minutes }) {
+export async function submitToAuction(user, listing, { hall, openPrice, minutes, start = null, end = null }) {
   hall = hallOf(hall).id;
+  const sched = start && end; // موعد يحدده التاجر وتوافق عليه الإدارة
   const base = {
     name: listing.name, age: listing.desc || '', origin: '', weight: '', openPrice: +openPrice,
     image: (listing.images || [])[0] || '', image2: (listing.images || [])[1] || '', image3: (listing.images || [])[2] || '', image4: (listing.images || [])[3] || '',
-    video: listing.video || '', hall, status: 'queued', currentPrice: null, bidCount: 0, endsAt: null, leaderUid: null, leaderPaddle: null,
+    video: listing.video || '', hall, status: sched ? 'pending' : 'queued', currentPrice: null, bidCount: 0, endsAt: null, leaderUid: null, leaderPaddle: null,
     lotMinutes: Math.min(30, Math.max(1, Math.round(+minutes || 5))), ownerUid: user.uid, ownerName: user.company || user.name || '', listingId: listing.id
   };
-  if (DEMO) { const id = 'u' + Date.now(); const no = Math.max(0, ...Object.values(demo.lots).map((l) => l.no || 0)) + 1; demo.lots[id] = { id, no, ...base }; demoEmit(); return id; }
+  if (DEMO) { const id = 'u' + Date.now(); const no = Math.max(0, ...Object.values(demo.lots).map((l) => l.no || 0)) + 1; demo.lots[id] = { id, no, ...base, ...(sched ? { schedStart: +start, schedEnd: +end, approved: false } : {}) }; demoEmit(); return id; }
   const { db, F } = await init();
+  if (sched) Object.assign(base, { schedStart: F.Timestamp.fromMillis(+start), schedEnd: F.Timestamp.fromMillis(+end), approved: false });
   const s = await F.getDocs(F.query(F.collection(db, 'lots'), F.orderBy('no', 'desc'), F.limit(1)));
   const no = s.empty ? 1 : (+s.docs[0].data().no || 0) + 1;
   const r = await withTimeout(F.addDoc(F.collection(db, 'lots'), { ...base, no, createdAt: F.serverTimestamp() }));
@@ -488,7 +490,7 @@ export async function submitToAuction(user, listing, { hall, openPrice, minutes 
 export async function watchMyLots(uid, cb) {
   if (DEMO) { const f = () => cb(Object.values(demo.lots).filter((l) => l.ownerUid === uid)); demo.subs.add(f); f(); return () => demo.subs.delete(f); }
   const { db, F } = await init();
-  return F.onSnapshot(F.query(F.collection(db, 'lots'), F.where('ownerUid', '==', uid)), (q) => cb(q.docs.map((d) => ({ id: d.id, ...d.data(), endsAt: ms(d.data().endsAt) }))), () => cb([]));
+  return F.onSnapshot(F.query(F.collection(db, 'lots'), F.where('ownerUid', '==', uid)), (q) => cb(q.docs.map((d) => ({ id: d.id, ...d.data(), endsAt: ms(d.data().endsAt), schedStart: ms(d.data().schedStart), schedEnd: ms(d.data().schedEnd) }))), () => cb([]));
 }
 // سحب المنتج من المنتجات التالية (قبل بدئه فقط)
 export async function withdrawLot(lotId) {
@@ -522,6 +524,31 @@ export async function startMyLot(lot) {
   b.update(F.doc(db, 'lots', lot.id), { status: 'live', currentPrice: lot.openPrice, endsAt: F.Timestamp.fromMillis(Date.now() + min * 6e4), leaderUid: null, leaderPaddle: null, bidCount: 0 });
   b.set(auRef, { currentLotId: lot.id, status: 'live', title: lot.ownerName || '' }, { merge: true });
   await withTimeout(b.commit());
+}
+// بدء تلقائي للمزاد المجدول عند حلول موعده (من أي عضو مسجّل داخل القاعة)
+export async function startScheduled(lot) {
+  const now = Date.now();
+  if (!lot || lot.status !== 'queued' || !lot.approved || !(lot.schedStart <= now && now < lot.schedEnd - 2000)) return false;
+  if (DEMO) {
+    const h = lotHall(lot), cur = h === 'riyadh' ? demo.lots[demo.auction.currentLotId] : demoHalls[h] && demo.lots[demoHalls[h].currentLotId];
+    if (cur && cur.status === 'live' && Date.now() < cur.endsAt) return false;
+    Object.assign(demo.lots[lot.id], { status: 'live', currentPrice: lot.openPrice, endsAt: lot.schedEnd, leaderUid: null, leaderPaddle: null, bidCount: 0 });
+    if (h === 'riyadh') Object.assign(demo.auction, { currentLotId: lot.id, status: 'live', title: lot.ownerName }); else demoHalls[h] = { currentLotId: lot.id, status: 'live', title: lot.ownerName };
+    demo.bids[lot.id] = []; demoEmit(); return true;
+  }
+  const { db, F } = await init();
+  const auRef = F.doc(db, 'auctions', hallDoc(lotHall(lot)));
+  const au = await F.getDoc(auRef);
+  const curId = au.exists() ? au.data().currentLotId : null;
+  if (curId && curId !== lot.id) {
+    const c = await F.getDoc(F.doc(db, 'lots', curId));
+    if (c.exists() && c.data().status === 'live') { if (Date.now() > ms(c.data().endsAt) + 4000) await closeIfExpired(curId); else return false; }
+  }
+  const b = F.writeBatch(db);
+  b.update(F.doc(db, 'lots', lot.id), { status: 'live', currentPrice: lot.openPrice, endsAt: F.Timestamp.fromMillis(lot.schedEnd), leaderUid: null, leaderPaddle: null, bidCount: 0 });
+  b.set(auRef, { currentLotId: lot.id, status: 'live', title: lot.ownerName || '' }, { merge: true });
+  await withTimeout(b.commit());
+  return true;
 }
 // إغلاق تلقائي من أي متصفح مفتوح على القاعة بعد انتهاء الوقت: ترسية على صاحب أعلى مزايدة
 export async function closeIfExpired(lotId) {

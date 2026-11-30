@@ -93,7 +93,7 @@
 </div>
 <script type="module">
 import { currentUser, onCurrentUser, openAuth, fmt, esc, toast, shrinkImage, icons } from './layout.js';
-import { HALLS, hallOf, watchAuction, watchLot, watchLots, watchBids, placeBid, joinRoom, watchPresence, watchMyWins, uploadReceipt, watchSettings, uploadMedia, updateLotMedia, MAX_VIDEO_MB, closeIfExpired } from './db.js';
+import { HALLS, hallOf, watchAuction, watchLot, watchLots, watchBids, placeBid, joinRoom, watchPresence, watchMyWins, uploadReceipt, watchSettings, uploadMedia, updateLotMedia, MAX_VIDEO_MB, closeIfExpired, startScheduled } from './db.js';
 import { AUCTION, PAYMENT, CONTACT } from './firebase-config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -142,11 +142,31 @@ setInterval(() => {
   const set = (id, v, l) => ($(id).innerHTML = `${p2(v)}<small>${l}</small>`);
   set('cdD', Math.floor(s / 86400), 'يوم'); set('cdH', Math.floor(s % 86400 / 3600), 'ساعة'); set('cdM', Math.floor(s % 3600 / 60), 'دقيقة'); set('cdS', s % 60, 'ثانية');
 }, 1000);
-watchAuction(async (a) => {
-  naAt = a && a.status !== 'live' && a.status !== 'ended' && a.startAt > Date.now() ? a.startAt : null;
+// موعد المزاد القادم: أقرب موعد معتمد لمنتجات التجار في القاعة، أو موعد الإدارة
+let hallAu = null, hallLots = [], starting = null;
+function refreshNa() {
+  const now = Date.now(), a = hallAu;
+  if (a && a.status === 'live') { naAt = null; } else {
+    const ts = hallLots.filter((l) => l.status === 'queued' && l.approved && l.schedStart > now).map((l) => l.schedStart);
+    if (a && a.status !== 'ended' && a.startAt > now) ts.push(a.startAt);
+    naAt = ts.length ? Math.min(...ts) : null;
+  }
   $('naBox').classList.toggle('hidden', !naAt);
-  if (naAt) $('naDate').textContent = new Date(naAt).toLocaleString('ar-SA', { weekday: 'long', hour: 'numeric', minute: '2-digit' });
+  if (naAt) $('naDate').textContent = new Date(naAt).toLocaleString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
   $('hallState').classList.toggle('hidden', !!naAt);
+}
+// عند حلول الموعد يبدأ المزاد المعتمد تلقائياً من أي عضو مسجّل في القاعة، ويقفل في موعد نهايته
+setInterval(() => {
+  refreshNa();
+  if (!currentUser || starting || (hallAu && hallAu.status === 'live')) return;
+  const now = Date.now();
+  const due = hallLots.filter((l) => l.status === 'queued' && l.approved && l.schedStart <= now && now < l.schedEnd - 2000).sort((x, y) => x.schedStart - y.schedStart)[0];
+  if (!due) return;
+  starting = due.id;
+  startScheduled(due).catch((e) => console.warn('auto-start', e)).finally(() => setTimeout(() => { starting = null; }, 6000));
+}, 4000);
+watchAuction(async (a) => {
+  hallAu = a; refreshNa();
   $('hallState').textContent = !a ? 'لا يوجد مزاد في هذه القاعة حالياً' : a.status === 'ended' ? 'انتهى المزاد — بانتظار المنتج التالي' : a.status === 'live' ? (a.title ? 'المزاد مباشر الآن — ' + a.title : 'المزاد مباشر الآن') : a.startAt && a.status !== 'ended' ? 'المزاد القادم: ' + new Date(a.startAt).toLocaleString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }) : 'لا يوجد مزاد في هذه القاعة حالياً';
   lotTotal = a?.lotTotal || 0; auTitle = a?.title || '';
   const id = a?.currentLotId || null;
@@ -164,6 +184,7 @@ watchAuction(async (a) => {
 }, HALL);
 
 watchLots((ls) => {
+  hallLots = ls; refreshNa();
   const q = ls.filter((l) => l.status === 'queued').slice(0, 6);
   $('queue').innerHTML = q.length ? q.map((l) => `<div class="q"><div class="thumb">${l.image ? `<img src="${esc(l.image)}" alt="">` : ''}</div><div><div class="muted" style="font-size:12px">المنتج ${esc(l.no)}</div><b style="font-size:15px">${esc(l.name)}</b><div class="gold" style="font-size:13px">يبدأ من ${fmt(l.openPrice)}${l.openPrice != null ? ' ريال' : ''}</div></div></div>`).join('') : '<p class="muted">لا توجد منتجات أخرى في هذا المزاد.</p>';
 }, HALL);

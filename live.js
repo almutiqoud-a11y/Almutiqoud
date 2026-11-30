@@ -413,7 +413,7 @@ export function mountScreenLive(scr, { hall, getUser, dock = null }) {
     const u = getUser();
     if (hallLotLive) return true;
     if (u.isAdmin) { say('ابدأ مزاد منتج من لوحة التحكم ليتمكن الحضور من المزايدة'); return true; }
-    const q = myLots.filter((l) => l.status === 'queued' && l.hall === hall).sort((a, b) => (a.no || 0) - (b.no || 0))[0];
+    const q = myLots.filter((l) => l.status === 'queued' && !l.schedStart && l.hall === hall).sort((a, b) => (a.no || 0) - (b.no || 0))[0];
     if (q) { await startMyLot(q); return true; }
     return pickProduct();
   }

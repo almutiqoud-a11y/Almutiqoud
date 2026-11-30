@@ -250,7 +250,10 @@ function mineFoot(p) {
   const hn = l ? hallOf(l.hall).name : '';
   let st = '', act = `<button type="button" class="cb cb-gold" data-aucadd="${esc(p.id)}">${IC.auc}<span>عرض في المزاد</span></button>`;
   if (l && l.status === 'unsold') st = '<span class="muted">انتهى المزاد السابق بدون بيع</span>';
-  if (l && l.status === 'queued') { st = `<b class="gold">في المنتجات التالية</b> — ${hn} • يبدأ من ${fmt(l.openPrice)} ريال • ${l.lotMinutes || 5} دقائق`; act = `<button type="button" class="cb cb-gold" data-aucgo="${esc(l.id)}">▶<span>بدء المزاد</span></button><button type="button" class="cb" data-aucwd="${esc(l.id)}"><span>سحب</span></button>`; }
+  if (l && l.status === 'pending') { st = `<b class="gold">بانتظار موافقة الإدارة</b> — ${hn} • من ${when(l.schedStart)} إلى ${when(l.schedEnd)}`; act = `<button type="button" class="cb" data-aucwd="${esc(l.id)}"><span>سحب</span></button>`; }
+  else if (l && l.status === 'rejected') st = '<span style="color:#B3261E">رفضت الإدارة الموعد — اختر موعداً آخر</span>';
+  else if (l && l.status === 'queued' && l.schedStart) { st = Date.now() > l.schedEnd ? '<span class="muted">انتهى الموعد بدون بدء المزاد</span>' : `<b class="gold">✓ موعد معتمد</b> — ${hn} • من ${when(l.schedStart)} إلى ${when(l.schedEnd)} • يبدأ من ${fmt(l.openPrice)} ريال`; act = Date.now() > l.schedEnd ? act : `<button type="button" class="cb" data-aucwd="${esc(l.id)}"><span>سحب</span></button>`; }
+  else if (l && l.status === 'queued') { st = `<b class="gold">في المنتجات التالية</b> — ${hn} • يبدأ من ${fmt(l.openPrice)} ريال • ${l.lotMinutes || 5} دقائق`; act = `<button type="button" class="cb cb-gold" data-aucgo="${esc(l.id)}">▶<span>بدء المزاد</span></button><button type="button" class="cb" data-aucwd="${esc(l.id)}"><span>سحب</span></button>`; }
   if (l && l.status === 'live') { st = `<b style="color:#B3261E">● مباشر الآن</b> — ${hn} • ${fmt(l.currentPrice)} ريال`; act = `<a class="cb cb-gold" href="auction.html?hall=${esc(l.hall)}">${IC.auc}<span>افتح القاعة</span></a>`; }
   if (l && l.status === 'sold') st = `<b class="gold">بيع في المزاد</b> — ${hn} بمبلغ ${fmt(l.currentPrice)} ريال للمضرب ${esc(l.leaderPaddle)}`;
   return `<div class="mine-foot">${st ? `<p class="mine-st">${st}</p>` : ''}<div class="card-bar">${act}
@@ -275,6 +278,7 @@ function askLive(p) {
 function aucBlock(p) {
   const l = myLots.filter((x) => x.listingId === p.id).sort((a, b) => (b.no || 0) - (a.no || 0))[0];
   const box = (inner) => `<div class="auc-box">${inner}</div>`;
+  if (l && ['pending', 'rejected'].includes(l.status) || (l && l.status === 'queued' && l.schedStart)) return '';
   if (!l || l.status === 'unsold') return box(`${l ? '<span class="muted" style="font-size:13px">انتهى المزاد السابق بدون بيع</span>' : ''}<button class="btn btn-gold btn-sm" data-aucadd="${esc(p.id)}">عرض في المزاد</button>`);
   const hn = hallOf(l.hall).name;
   if (l.status === 'queued') return box(`<span style="font-size:13px"><b class="gold">في المنتجات التالية</b> — ${hn} • يبدأ من ${fmt(l.openPrice)} ريال • ${l.lotMinutes || 5} دقائق</span><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-gold btn-sm" data-aucgo="${esc(l.id)}">▶ بدء المزاد</button><button class="btn btn-line btn-sm" data-aucwd="${esc(l.id)}">سحب</button></div>`);
@@ -282,23 +286,32 @@ function aucBlock(p) {
   if (l.status === 'sold') return box(`<span style="font-size:13px"><b class="gold">بيع في المزاد</b> — ${hn} بمبلغ ${fmt(l.currentPrice)} ريال للمضرب ${esc(l.leaderPaddle)}</span><button class="btn btn-line btn-sm" data-aucadd="${esc(p.id)}">عرضه مرة أخرى</button>`);
   return '';
 }
+const dtl = (t) => { const d = new Date(t); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+const when = (t) => new Date(t).toLocaleString('ar-SA', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 function askAuction(p) {
+  const defStart = Math.ceil((Date.now() + 3600e3) / 3600e3) * 3600e3;
   const o = document.createElement('div'); o.className = 'overlay';
   o.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="aucT" style="max-width:440px"><button class="icon-btn close" aria-label="إغلاق">×</button>
     <h2 id="aucT">عرض «${esc(p.name)}» في المزاد</h2>
-    <p class="muted" style="margin-top:-4px">يظهر منتجك في «المنتجات التالية» داخل القاعة التي تختارها، وتبدأ مزاده متى شئت.</p>
+    <p class="muted" style="margin-top:-4px">اختر القاعة وموعد بداية المزاد ونهايته. بعد موافقة الإدارة يبدأ المزاد ويقفل تلقائياً في الموعد.</p>
     <form class="form" id="aucF">
       <label class="field">القاعة<select name="hall" required>${HALLS.map((h) => `<option value="${h.id}" ${h.id === (p.hall || 'riyadh') ? 'selected' : ''}>${h.name}</option>`).join('')}</select></label>
       <div class="row2"><label class="field">سعر الافتتاح (ريال)<input name="openPrice" type="number" min="1" step="1" required value="${p.price ?? ''}"></label>
-      <label class="field">مدة المزاد<select name="minutes">${[3, 5, 10, 15, 20, 30].map((m) => `<option value="${m}" ${m === 5 ? 'selected' : ''}>${m} دقائق</option>`).join('')}</select></label></div>
+      <span></span></div>
+      <div class="row2"><label class="field">بداية المزاد<input name="start" type="datetime-local" required value="${dtl(defStart)}"></label>
+      <label class="field">نهاية المزاد<input name="end" type="datetime-local" required value="${dtl(defStart + 3600e3)}"></label></div>
       <p class="muted" style="font-size:13px;margin:0">عمولة المنصة 5% من سعر البيع حسب تعهدك.</p>
-      <button class="btn btn-gold" style="width:100%">أضف إلى المنتجات التالية</button>
+      <button class="btn btn-gold" style="width:100%">أرسل الموعد للإدارة</button>
       <p class="msg hidden" id="aucMsg" role="alert"></p></form></div>`;
   document.body.appendChild(o);
   const close = () => o.remove(); o.querySelector('.close').onclick = close; o.addEventListener('click', (e) => { if (e.target === o) close(); });
   o.querySelector('#aucF').onsubmit = async (e) => {
     e.preventDefault(); const f = e.target; const b = f.querySelector('button.btn-gold'); b.disabled = true;
-    try { await submitToAuction(currentUser, p, { hall: f.hall.value, openPrice: f.openPrice.value, minutes: f.minutes.value }); close(); toast('أُضيف منتجك إلى المنتجات التالية في ' + hallOf(f.hall.value).name); }
+    const st = new Date(f.start.value).getTime(), en = new Date(f.end.value).getTime(), m = o.querySelector('#aucMsg');
+    const bad = (t) => { m.className = 'msg err'; m.textContent = t; b.disabled = false; };
+    if (!(st > Date.now())) return bad('بداية المزاد لازم تكون بعد الوقت الحالي');
+    if (!(en > st + 5 * 6e4)) return bad('نهاية المزاد لازم تكون بعد البداية بخمس دقائق على الأقل');
+    try { await submitToAuction(currentUser, p, { hall: f.hall.value, openPrice: f.openPrice.value, start: st, end: en }); close(); toast('أُرسل موعد مزادك للإدارة — بانتظار الموافقة'); }
     catch (x) { const m = o.querySelector('#aucMsg'); m.className = 'msg err'; m.textContent = 'تعذّر الإضافة — تأكد من اعتماد حسابك ثم حاول مرة أخرى'; b.disabled = false; console.error(x); }
   };
 }

@@ -53,6 +53,7 @@
       <div class="panel" id="liveAdmin" style="margin-bottom:20px"></div>
       <div class="layout">
         <main>
+          <div class="panel hidden" id="pendBox" style="margin-bottom:20px;border-color:var(--gold)"></div>
           <div class="panel" style="margin-bottom:20px">
             <h3>المنتج المعروض الآن</h3>
             <div id="liveBox" class="muted">لا يوجد منتج معروض.</div>
@@ -64,7 +65,7 @@
         <aside style="display:flex;flex-direction:column;gap:20px">
           <form class="panel form" id="aucForm"><h3>بيانات المزاد — <span class="gold" id="hallNm"></span></h3>
             <label class="field">اسم التاجر<input name="title" required placeholder="التاجر صاحب المزاد"></label>
-            <label class="field">موعد البدء<input name="startAt" type="datetime-local" required></label>
+            <label class="field">بداية المزاد<input name="startAt" type="datetime-local"></label>
             <label class="field">مدة كل منتج (دقائق)<input name="lotMinutes" type="number" min="1" value="5"></label>
             <label class="field">الحالة<select name="status"><option value="upcoming">قادم</option><option value="live">مباشر</option><option value="ended">انتهى</option></select></label>
             <button class="btn btn-gold btn-sm">حفظ</button></form>
@@ -197,7 +198,8 @@ document.addEventListener('change', async (e) => {
   try { f.video.value = await uploadMedia('videos', v, (p) => (st.textContent = `رفع الفيديو: ${p}%`)); st.textContent = '✓ رُفع الفيديو'; } catch (x) { st.textContent = 'تعذّر رفع الفيديو'; console.error(x); }
 });
 document.addEventListener('click', (e) => { const b = e.target.closest('.imgclear'); if (b) { b.form[b.dataset.k || 'image'].value = ''; showPrev(b.form); } });
-const STATUS = { queued: 'بالانتظار', live: 'مباشر', sold: 'بيعت', unsold: 'لم تُبع' };
+const STATUS = { queued: 'بالانتظار', pending: 'بانتظار الموافقة', rejected: 'مرفوض', live: 'مباشر', sold: 'بيعت', unsold: 'لم تُبع' };
+const when = (t) => new Date(t).toLocaleString('ar-SA', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 function start({ db, F }) {
   const col = (n) => F.collection(db, n);
@@ -209,24 +211,34 @@ function start({ db, F }) {
     const f = $('aucForm');
     if (auction.title) f.title.value = auction.title;
     if (auction.startAt) { const d = new Date(ms(auction.startAt)); f.startAt.value = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }
+   
     if (auction.status) f.status.value = auction.status;
     if (auction.lotMinutes) f.lotMinutes.value = auction.lotMinutes;
     drawLive();
   });
   $('aucForm').onsubmit = async (e) => {
     e.preventDefault(); const f = e.target;
-    await F.setDoc(auRef, { title: f.title.value, startAt: F.Timestamp.fromDate(new Date(f.startAt.value)), status: f.status.value, lotMinutes: +f.lotMinutes.value || 5, lotTotal: lots.length }, { merge: true });
+    if (!f.startAt.value) { toast('اختر بداية المزاد'); return; }
+    await F.setDoc(auRef, { title: f.title.value, weekly: null, startAt: F.Timestamp.fromDate(new Date(f.startAt.value)), status: f.status.value, lotMinutes: +f.lotMinutes.value || 5, lotTotal: lots.length }, { merge: true });
     toast('حُفظ المزاد');
   };
 
+  // مواعيد التجار بانتظار الموافقة في كل القاعات
+  F.onSnapshot(F.query(col('lots'), F.where('status', '==', 'pending')), (q) => {
+    const p = q.docs.map((d) => ({ id: d.id, ...d.data() }));
+    $('pendBox').classList.toggle('hidden', !p.length);
+    $('pendBox').innerHTML = `<h3>مواعيد مزاد بانتظار موافقتك (${p.length})</h3>` + p.map((l) => `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)"><span><b>${esc(l.name)}</b> — ${esc(l.ownerName || '')}<br><span class="muted" style="font-size:12px">${esc(hallOf(l.hall).name)} • من ${when(ms(l.schedStart))} إلى ${when(ms(l.schedEnd))}</span></span><a class="btn btn-line btn-sm" href="admin.html?hall=${l.hall}">افتح القاعة</a></div>`).join('');
+  });
   F.onSnapshot(F.query(col('lots'), F.orderBy('no')), (q) => {
     lots = q.docs.map((d) => ({ id: d.id, ...d.data() })).filter((l) => (l.hall || 'riyadh') === HALL);
-    $('lotRows').innerHTML = lots.map((l) => `<tr><td>${l.no}</td><td>${esc(l.name)}${l.ownerName ? `<div class="muted" style="font-size:12px">مزاد التاجر: ${esc(l.ownerName)}</div>` : ''}</td><td>${fmt(l.openPrice)}</td><td>${fmt(l.currentPrice)}</td><td>${l.leaderPaddle ?? '—'}</td><td><span class="st" style="white-space:nowrap">${STATUS[l.status] || l.status}</span></td>
-      <td style="white-space:nowrap"><button class="btn btn-line" data-a="edit" data-id="${l.id}">تعديل</button> ${l.status !== 'live' ? `<button class="btn btn-gold" data-a="go" data-id="${l.id}">▶ بدء المزاد</button>` : `<button class="btn btn-line" data-a="stop" data-id="${l.id}" style="color:#B3261E;border-color:#B3261E">■ إيقاف المزاد</button>`} ${l.status !== 'live' ? `<button class="btn btn-line" data-a="del" data-id="${l.id}">حذف</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">أضف أول قطعة من النموذج.</td></tr>';
+    $('lotRows').innerHTML = lots.map((l) => `<tr><td>${l.no}</td><td>${esc(l.name)}${l.ownerName ? `<div class="muted" style="font-size:12px">مزاد التاجر: ${esc(l.ownerName)}</div>` : ''}${l.schedStart ? `<div style="font-size:12px;color:var(--gold-dark)">🕒 من ${when(ms(l.schedStart))} إلى ${when(ms(l.schedEnd))}${l.approved ? ' • موافَق عليه' : ''}</div>` : ''}</td><td>${fmt(l.openPrice)}</td><td>${fmt(l.currentPrice)}</td><td>${l.leaderPaddle ?? '—'}</td><td><span class="st" style="white-space:nowrap">${STATUS[l.status] || l.status}</span></td>
+      <td style="white-space:nowrap">${l.status === 'pending' ? `<button class="btn btn-gold" data-a="ok" data-id="${l.id}">✓ موافقة</button> <button class="btn btn-line" data-a="no" data-id="${l.id}" style="color:#B3261E;border-color:#B3261E">✕ رفض</button> ` : ''}<button class="btn btn-line" data-a="edit" data-id="${l.id}">تعديل</button> ${l.status !== 'live' ? `<button class="btn btn-gold" data-a="go" data-id="${l.id}">▶ بدء المزاد</button>` : `<button class="btn btn-line" data-a="stop" data-id="${l.id}" style="color:#B3261E;border-color:#B3261E">■ إيقاف المزاد</button>`} ${l.status !== 'live' ? `<button class="btn btn-line" data-a="del" data-id="${l.id}">حذف</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">أضف أول قطعة من النموذج.</td></tr>';
     drawLive();
   });
   $('lotRows').onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return; const l = lots.find((x) => x.id === b.dataset.id);
+    if (b.dataset.a === 'ok') { await F.updateDoc(F.doc(db, 'lots', l.id), { status: 'queued', approved: true }); toast('تمت الموافقة — يبدأ المزاد تلقائياً في موعده'); return; }
+    if (b.dataset.a === 'no') { if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'تأكيد الرفض'; return; } await F.updateDoc(F.doc(db, 'lots', l.id), { status: 'rejected', approved: false }); toast('تم رفض الموعد'); return; }
     if (b.dataset.a === 'edit') { fill($('lotForm'), l); $('lotForm').scrollIntoView({ behavior: 'smooth' }); }
     if (b.dataset.a === 'del') { if (b.dataset.confirm) await F.deleteDoc(F.doc(db, 'lots', l.id)); else { b.dataset.confirm = '1'; b.textContent = 'تأكيد الحذف'; } return; }
     if (b.dataset.a === 'stop') {

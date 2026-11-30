@@ -41,7 +41,9 @@ service cloud.firestore {
         && (resource == null
             ? request.resource.data.keys().hasOnly(['currentLotId', 'status', 'title'])
             : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentLotId', 'status', 'title']))
-        && getAfter(lotDoc(request.resource.data.currentLotId)).data.get('ownerUid', '') == request.auth.uid
+        && (getAfter(lotDoc(request.resource.data.currentLotId)).data.get('ownerUid', '') == request.auth.uid
+            || (getAfter(lotDoc(request.resource.data.currentLotId)).data.get('approved', false) == true
+                && request.time >= getAfter(lotDoc(request.resource.data.currentLotId)).data.schedStart))
         && getAfter(lotDoc(request.resource.data.currentLotId)).data.status == 'live'
         && hallKey(getAfter(lotDoc(request.resource.data.currentLotId)).data.hall) == id
         && (resource == null
@@ -58,24 +60,42 @@ service cloud.firestore {
       // التاجر المعتمد يضيف منتجه إلى «المنتجات التالية»
       allow create: if isApproved()
         && request.resource.data.ownerUid == request.auth.uid
-        && request.resource.data.status == 'queued'
+        && (request.resource.data.status == 'queued'
+            || (request.resource.data.status == 'pending'
+                && request.resource.data.schedStart is timestamp && request.resource.data.schedEnd is timestamp
+                && request.resource.data.schedEnd > request.resource.data.schedStart
+                && request.resource.data.get('approved', false) == false))
+        && request.resource.data.get('approved', false) == false
         && hallOk(request.resource.data.hall)
         && request.resource.data.openPrice is number && request.resource.data.openPrice > 0
         && request.resource.data.currentPrice == null && request.resource.data.bidCount == 0
         && request.resource.data.leaderUid == null && request.resource.data.endsAt == null
         && request.resource.data.lotMinutes is int && request.resource.data.lotMinutes >= 1 && request.resource.data.lotMinutes <= 30;
       // ويسحبه قبل البدء
-      allow delete: if signedIn() && resource.data.get('ownerUid', '') == request.auth.uid && resource.data.status == 'queued';
+      allow delete: if signedIn() && resource.data.get('ownerUid', '') == request.auth.uid && resource.data.status in ['queued', 'pending', 'rejected'];
       // ويبدأ مزاده بنفسه (مع تحديث شاشة القاعة في نفس العملية)
       allow update: if signedIn()
         && resource.data.get('ownerUid', '') == request.auth.uid
         && resource.data.status == 'queued'
+        && resource.data.get('schedStart', null) == null
         && request.resource.data.status == 'live'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'currentPrice', 'endsAt', 'leaderUid', 'leaderPaddle', 'bidCount'])
         && request.resource.data.currentPrice == resource.data.openPrice
         && request.resource.data.bidCount == 0 && request.resource.data.leaderUid == null
         && request.resource.data.endsAt > request.time
         && request.resource.data.endsAt <= request.time + duration.value(resource.data.lotMinutes * 60 + 60, 's')
+        && getAfter(/databases/$(database)/documents/auctions/$(hallKey(resource.data.hall))).data.currentLotId == lotId;
+      // بدء تلقائي للمزاد المجدول (بعد موافقة الإدارة) من أي عضو داخل القاعة عند حلول موعده
+      allow update: if signedIn()
+        && resource.data.status == 'queued'
+        && resource.data.get('approved', false) == true
+        && request.time >= resource.data.schedStart
+        && request.time < resource.data.schedEnd
+        && request.resource.data.status == 'live'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'currentPrice', 'endsAt', 'leaderUid', 'leaderPaddle', 'bidCount'])
+        && request.resource.data.currentPrice == resource.data.openPrice
+        && request.resource.data.bidCount == 0 && request.resource.data.leaderUid == null
+        && request.resource.data.endsAt == resource.data.schedEnd
         && getAfter(/databases/$(database)/documents/auctions/$(hallKey(resource.data.hall))).data.currentLotId == lotId;
       // إغلاق تلقائي بعد انتهاء الوقت من أي عضو داخل القاعة
       allow update: if signedIn()
