@@ -36,9 +36,10 @@
     <div class="cd"><span id="cdD">00<small>يوم</small></span><span id="cdH">00<small>ساعة</small></span><span id="cdM">00<small>دقيقة</small></span><span id="cdS">00<small>ثانية</small></span></div>
   </div>
   <div id="winBanner"></div>
+  <div class="stage-wrap"><nav class="hside r" id="hsR" aria-label="القاعات"></nav><nav class="hside l" id="hsL" aria-label="القاعات"></nav>
   <section class="platform" aria-label="منصة المزاد">
     <div class="hallstage">
-      <div class="photo"><img src="hall-v17.jpg" alt="قاعة مزاد المعتق للعود"><nav class="hside r" id="hsR" aria-label="القاعات"></nav><nav class="hside l" id="hsL" aria-label="القاعات"></nav>
+      <div class="photo"><img src="hall-v17.jpg" alt="قاعة مزاد المعتق للعود">
       <div class="hall-intro" id="hallIntro" aria-hidden="true"></div>
       <div class="scr" aria-live="polite">
         <div class="hallnm" id="scrHall"></div>
@@ -66,7 +67,7 @@
     </div>
     </div>
 
-  </section>
+  </section></div>
 
   <div class="layout" style="margin-top:24px">
     <main>
@@ -109,7 +110,9 @@ function showHall(sub) {
 showHall('مرحباً بك');
 let lastLiveLot; // undefined = لم تصل أول قراءة بعد
 const hsBtn = (h) => `<a class="hs ${h.id === HALL ? 'on' : ''}" href="auction.html?hall=${h.id}" ${h.id === HALL ? 'aria-current="page"' : ''}><img src="${h.img}" alt=""><span>${h.name.replace(/^(القاعة|قاعة) /, '')}</span></a>`;
-$('hsR').innerHTML = HALLS.slice(0, 3).map(hsBtn).join(''); $('hsL').innerHTML = HALLS.slice(3).map(hsBtn).join('');
+// يمين: الرياض، الحجاز، الجنوب — ويقابلها يساراً: الدولية، الشرق، الشمال
+const byId = (ids) => ids.map((i) => HALLS.find((h) => h.id === i)).filter(Boolean).map(hsBtn).join('');
+$('hsR').innerHTML = byId(['riyadh', 'hijaz', 'south']); $('hsL').innerHTML = byId(['intl', 'east', 'north']);
 $('hallBar').innerHTML = HALLS.map((h) => `<a class="hb ${h.id === HALL ? 'on' : ''}" href="auction.html?hall=${h.id}" ${h.id === HALL ? 'aria-current="page"' : ''}><img src="${h.img}" alt="">${h.name}</a>`).join('');
 const MOBSEATS = [{ x: 65.92, b: 42.86, h: 1 }, { x: 28.56, b: 45.24, h: 1 }, { x: 44.84, b: 39.52, h: 1 }, { x: 89.24, b: 37.62, h: 0 }, { x: 10.90, b: 41.90, h: 0 }, { x: 93.90, b: 42.86, h: 0 }];
 const SEATS = [

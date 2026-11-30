@@ -597,3 +597,22 @@ tbody tr:nth-child(even){background:var(--soft)}
 .install-phone .ph{flex:none;width:30px;height:50px;border:2px solid #C9A45C;border-radius:7px;display:flex;align-items:center;justify-content:center;position:relative;background:#120C07}
 .install-phone .ph::before{content:"";position:absolute;top:3px;left:50%;transform:translateX(-50%);width:8px;height:2px;border-radius:2px;background:#C9A45C}
 .site-footer .install-phone .ph img{width:18px!important;height:auto!important;max-width:none;margin:0;border-radius:0}
+/* القاعات خارج إطار المنصة: الرياض↔الدولية، الحجاز↔الشرق، الجنوب↔الشمال */
+.stage-wrap{position:relative}
+@media (max-width:640px){
+  .photo{padding:58px 10px 12px}
+  .stage-wrap .platform{margin:0 52px}
+  .stage-wrap .hside{display:flex;top:60px;bottom:auto;width:48px;gap:14px}
+  .stage-wrap .hside.r{right:0}.stage-wrap .hside.l{left:0}
+  .stage-wrap .hs{color:var(--gold-dark);font-size:10px}
+  .stage-wrap .hs img{width:40px;height:40px;border-color:var(--line2)}
+  .stage-wrap .hs.on img{border-color:var(--gold);box-shadow:0 0 0 2px rgba(201,164,92,.35)}
+  .stage-wrap .hs.on{color:#2A1A0E;font-weight:700}
+}
+/* أيقونة جوال صغيرة في طرف الفوتر للتطبيق */
+.copy{display:flex;align-items:center;justify-content:center;gap:12px;position:relative}
+.copy .install-phone{position:absolute;left:16px;top:50%;transform:translateY(-50%);background:none;border:0;padding:4px;cursor:pointer}
+.copy .install-phone.hidden{display:none}
+.install-phone .ph{width:22px;height:36px;border-radius:6px}
+.site-footer .install-phone .ph img{width:13px!important}
+@media (max-width:640px){.stage-wrap .controls .st-line{font-size:11px;line-height:1.35}.stage-wrap .bc-dock.docked .live-pill{padding:7px 11px;font-size:12px}}
