@@ -367,7 +367,7 @@ export function mountFloating() {
 
 /* -------- البث داخل شاشة المزاد (الإطار الأبيض) فوق الشريط العودي -------- */
 // المشاهد يرى البث ويزايد في نفس الوقت. المدير أو التاجر الموافق عليه يبدأ البث من أيقونة سوداء في طرف الشاشة.
-export function mountScreenLive(scr, { hall, getUser }) {
+export function mountScreenLive(scr, { hall, getUser, dock = null }) {
   window.__liveHall = hall;
   const tbl = scr.querySelector('.tbl');
   const box = document.createElement('div'); box.className = 'scr-live hidden';
@@ -391,7 +391,7 @@ export function mountScreenLive(scr, { hall, getUser }) {
       <button type="button" class="lc" data-c="mic" aria-label="كتم الصوت" title="كتم الصوت">🎙</button>
       <button type="button" class="lc lc-gold" data-c="lot" aria-label="مزاد المنتج التالي" title="مزاد المنتج التالي">+</button></div>
     <p class="bc-msg hidden" role="alert"></p>`;
-  document.body.appendChild(pill);
+  (dock || document.body).appendChild(pill); if (dock) pill.classList.add('docked');
   const goBtn = pill.querySelector('.bc-go'), tools = pill.querySelector('.bc-tools'), bmsg = pill.querySelector('.bc-msg');
   const say = (t) => { bmsg.textContent = t; bmsg.classList.toggle('hidden', !t); if (t) setTimeout(() => bmsg.classList.add('hidden'), 6000); };
   const hostInfo = () => { const u = getUser(); return u?.isAdmin ? { hostUid: 'admin', hostName: 'المعتق للعود' } : { hostUid: u?.uid, hostName: req?.name || u?.company || u?.name || '' }; };
@@ -403,7 +403,7 @@ export function mountScreenLive(scr, { hall, getUser }) {
     if (hosting) return;
     const ready = canHost(), pend = !ready && req && req.status === 'pending';
     goBtn.classList.toggle('ready', ready); goBtn.classList.toggle('pend', !!pend);
-    goBtn.querySelector('span').textContent = ready ? 'بدء البث' : pend ? 'بانتظار الموافقة' : 'طلب بث مباشر';
+    goBtn.querySelector('span').textContent = ready ? 'بدء البث' : pend ? 'بانتظار الموافقة' : 'بث مباشر';
   };
   // ربط البث بالمزاد: لا يبدأ بث التاجر إلا ومنتجه معروض للمزايدة في الشاشة
   let hallLotLive = false, myLots = [], lotsFor = null;

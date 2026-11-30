@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=50">
+<link rel="stylesheet" href="style.css?v=51">
 </head>
 <body data-page="auction">
 <div class="visitor-gate hidden" id="vGate"><div class="card">
@@ -27,10 +27,18 @@
 
   <nav class="hallbar" id="hallBar" aria-label="قاعات المزاد"></nav>
   <p class="hall-state" id="hallState"></p>
+  <div class="next-auction na-hall hidden" id="naBox">
+    <div style="display:flex;flex-direction:column">
+      <span class="t">مزاد المعتق للعود</span>
+      <span class="muted" style="font-size:13px" id="naDate">—</span>
+      <a href="#" style="font-size:13px;font-weight:600" id="naLink">احجز مزادك ←</a>
+    </div>
+    <div class="cd"><span id="cdD">00<small>يوم</small></span><span id="cdH">00<small>ساعة</small></span><span id="cdM">00<small>دقيقة</small></span><span id="cdS">00<small>ثانية</small></span></div>
+  </div>
   <div id="winBanner"></div>
   <section class="platform" aria-label="منصة المزاد">
     <div class="hallstage">
-      <div class="photo"><img src="hall-v17.jpg" alt="قاعة مزاد المعتق للعود">
+      <div class="photo"><img src="hall-v17.jpg" alt="قاعة مزاد المعتق للعود"><nav class="hside r" id="hsR" aria-label="القاعات"></nav><nav class="hside l" id="hsL" aria-label="القاعات"></nav>
       <div class="hall-intro" id="hallIntro" aria-hidden="true"></div>
       <div class="scr" aria-live="polite">
         <div class="hallnm" id="scrHall"></div>
@@ -50,8 +58,9 @@
       </div>
       <div class="nb"><span class="lbl">مزايدتك ستكون</span><b><span id="next">—</span> ريال</b></div>
       <div class="grp">
-        <span class="st-line" id="status"></span>
         <button class="bid-paddle" id="bidBtn"><span class="pn" id="myPaddle">؟</span>زد</button>
+        <span class="st-line" id="status"></span>
+        <span class="live-slot" id="liveSlot"></span>
       </div>
       <div class="msg err hidden" id="bidErr"></div>
     </div>
@@ -71,9 +80,7 @@
         <div style="grid-column:1/-1"><small>نبذة عن المنتج</small><p id="sAge" style="margin:4px 0 0;white-space:pre-line;font-weight:500">—</p></div>
         <div><small>عدد المزايدات</small><b id="sBids">—</b></div>
       </div></div>
-      <h2 style="font-size:24px;color:var(--gold-dark);margin:28px 0 14px">المنتجات التالية</h2>
-      <div class="queue" id="queue"></div>
-      <p class="muted" style="font-size:13px;margin-top:18px">كل مزايدة ملزمة. أي مزايدة في آخر 30 ثانية تمدّد الوقت حتى يتسنى للجميع الرد. <a href="terms.html">شروط المزاد</a></p>
+      <div class="queue hidden" id="queue"></div>
     </main>
     <aside>
       <section class="panel" aria-label="سجل المزايدات">
@@ -93,7 +100,7 @@ const $ = (id) => document.getElementById(id);
 const HALL = hallOf(new URLSearchParams(location.search).get('hall')).id;
 document.title = hallOf(HALL).name + ' — مزاد المعتق للعود';
 $('scrHall').textContent = hallOf(HALL).name;
-import('./live.js').then((m) => m.mountScreenLive(document.querySelector('.scr'), { hall: HALL, getUser: () => currentUser }));
+import('./live.js').then((m) => m.mountScreenLive(document.querySelector('.scr'), { hall: HALL, getUser: () => currentUser, dock: $('liveSlot') }));
 // يظهر اسم القاعة بشكل كبير عند الدخول وعند بدء كل مزاد
 function showHall(sub) {
   const el = $('hallIntro'); el.innerHTML = `<b>${hallOf(HALL).name}</b>${sub ? `<span>${sub}</span>` : ''}`;
@@ -101,6 +108,8 @@ function showHall(sub) {
 }
 showHall('مرحباً بك');
 let lastLiveLot; // undefined = لم تصل أول قراءة بعد
+const hsBtn = (h) => `<a class="hs ${h.id === HALL ? 'on' : ''}" href="auction.html?hall=${h.id}" ${h.id === HALL ? 'aria-current="page"' : ''}><img src="${h.img}" alt=""><span>${h.name.replace(/^(القاعة|قاعة) /, '')}</span></a>`;
+$('hsR').innerHTML = HALLS.slice(0, 3).map(hsBtn).join(''); $('hsL').innerHTML = HALLS.slice(3).map(hsBtn).join('');
 $('hallBar').innerHTML = HALLS.map((h) => `<a class="hb ${h.id === HALL ? 'on' : ''}" href="auction.html?hall=${h.id}" ${h.id === HALL ? 'aria-current="page"' : ''}><img src="${h.img}" alt="">${h.name}</a>`).join('');
 const MOBSEATS = [{ x: 65.92, b: 42.86, h: 1 }, { x: 28.56, b: 45.24, h: 1 }, { x: 44.84, b: 39.52, h: 1 }, { x: 89.24, b: 37.62, h: 0 }, { x: 10.90, b: 41.90, h: 0 }, { x: 93.90, b: 42.86, h: 0 }];
 const SEATS = [
@@ -116,7 +125,22 @@ const paintIncs = () => $('incs').querySelectorAll('.inc').forEach((b) => b.setA
 $('incs').onclick = (e) => { const b = e.target.closest('.inc'); if (b) { inc = +b.dataset.v; paintIncs(); paint(); } };
 paintIncs();
 
+// «مزاد المعتق للعود» — العدّ التنازلي لموعد المزاد القادم في هذه القاعة
+let naAt = null;
+$('naLink').onclick = (e) => { e.preventDefault(); openAuth('up'); };
+onCurrentUser((u) => $('naLink').classList.toggle('hidden', !!u));
+const p2 = (n) => String(n).padStart(2, '0');
+setInterval(() => {
+  if (!naAt) return;
+  const s = Math.max(0, Math.floor((naAt - Date.now()) / 1000));
+  const set = (id, v, l) => ($(id).innerHTML = `${p2(v)}<small>${l}</small>`);
+  set('cdD', Math.floor(s / 86400), 'يوم'); set('cdH', Math.floor(s % 86400 / 3600), 'ساعة'); set('cdM', Math.floor(s % 3600 / 60), 'دقيقة'); set('cdS', s % 60, 'ثانية');
+}, 1000);
 watchAuction(async (a) => {
+  naAt = a && a.status !== 'live' && a.status !== 'ended' && a.startAt > Date.now() ? a.startAt : null;
+  $('naBox').classList.toggle('hidden', !naAt);
+  if (naAt) $('naDate').textContent = new Date(naAt).toLocaleString('ar-SA', { weekday: 'long', hour: 'numeric', minute: '2-digit' });
+  $('hallState').classList.toggle('hidden', !!naAt);
   $('hallState').textContent = !a ? 'لا يوجد مزاد في هذه القاعة حالياً' : a.status === 'ended' ? 'انتهى المزاد — بانتظار المنتج التالي' : a.status === 'live' ? (a.title ? 'المزاد مباشر الآن — ' + a.title : 'المزاد مباشر الآن') : a.startAt && a.status !== 'ended' ? 'المزاد القادم: ' + new Date(a.startAt).toLocaleString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }) : 'لا يوجد مزاد في هذه القاعة حالياً';
   lotTotal = a?.lotTotal || 0; auTitle = a?.title || '';
   const id = a?.currentLotId || null;

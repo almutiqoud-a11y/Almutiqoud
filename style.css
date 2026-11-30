@@ -555,3 +555,45 @@ tbody tr:nth-child(even){background:var(--soft)}
 .bc-dock .live-pill.ready i{background:#fff;animation:hblink 1.2s infinite}
 .bc-dock .live-pill.pend{background:#3a3a3a}
 .bc-dock .live-pill.on{background:#0d0d0d}
+/* ===== تعديلات نوفمبر: الهيدر والزر السفلي والقاعات حول الشاشة ===== */
+#userArea{flex:1;display:flex}
+#userArea>span{width:100%;justify-content:space-between}
+.install-row{display:flex;justify-content:center;padding:6px 16px 2px}
+.install-row.hidden{display:none}
+.install-phone{display:flex;align-items:center;gap:12px;background:#1E140B;color:#F4EBDD;border:1px solid #C9A45C;border-radius:16px;padding:8px 18px 8px 10px;font:inherit;cursor:pointer;text-align:start}
+.install-phone img{border-radius:10px;flex:none}
+.install-phone b{display:block;font-size:15px}
+.install-phone small{display:block;font-size:12px;color:#BFAE95}
+.inst-hint{position:fixed;z-index:90;left:50%;transform:translateX(-50%);bottom:max(84px,calc(env(safe-area-inset-bottom) + 70px));background:#0d0d0d;color:#fff;font-size:14px;line-height:1.6;padding:10px 16px;border-radius:14px;max-width:calc(100% - 32px);text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.inst-hint::after{content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);border:8px solid transparent;border-top-color:#0d0d0d}
+.na-hall{margin:0 0 14px}
+.na-hall.hidden,.hall-state.hidden{display:none}
+.hside{display:none}
+.live-slot{display:flex;margin-inline-start:auto}
+.bc-dock.docked{position:static;align-items:flex-end}
+.bc-dock.docked .bc-msg{position:absolute;bottom:calc(100% + 8px);left:0;max-width:240px}
+.controls .grp:has(.live-slot){position:relative;flex-wrap:nowrap}
+@media (max-width:640px){
+  .hallbar{display:none}
+  /* الشاشة أصغر في الوسط، وثلاث قاعات يمينها وثلاث يسارها */
+  .photo{padding:58px 62px 12px}
+  .hside{display:flex;flex-direction:column;justify-content:space-around;gap:6px;position:absolute;z-index:4;top:58px;bottom:12px;width:56px}
+  .hside.r{right:3px}.hside.l{left:3px}
+  .hs{display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;color:#E8D9BF;font:600 10px/1.2 var(--fb);text-align:center}
+  .hs img{width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid #5A4128}
+  .hs.on img{border-color:#E8C77E;box-shadow:0 0 0 2px rgba(232,199,126,.35)}
+  .hs.on{color:#E8C77E}
+  /* صف واحد: زد صغير أقصى اليمين، والبث أقصى اليسار */
+  .controls .grp:has(.live-slot){justify-content:flex-start;gap:8px}
+  .bid-paddle{min-width:0;height:44px;font-size:18px;padding:0 14px 0 6px;gap:6px;border-radius:12px}
+  .bid-paddle .pn{width:20px;height:38px;font-size:8px;padding-top:14px}
+  .controls .st-line{font-size:12px;flex:1;min-width:0}
+  .bc-dock.docked .live-pill{font-size:13px;padding:8px 14px}
+  .na-hall{padding:10px 12px;gap:10px}
+  .na-hall .cd span{min-width:40px;padding:5px 6px;font-size:16px}
+}
+@media (max-width:640px){.hside{justify-content:flex-start;gap:10px}}
+@media (max-width:640px){.hside{top:46px;gap:5px}.hs img{width:32px;height:32px}.hs{font-size:9.5px}}
+.install-phone .ph{flex:none;width:30px;height:50px;border:2px solid #C9A45C;border-radius:7px;display:flex;align-items:center;justify-content:center;position:relative;background:#120C07}
+.install-phone .ph::before{content:"";position:absolute;top:3px;left:50%;transform:translateX(-50%);width:8px;height:2px;border-radius:2px;background:#C9A45C}
+.site-footer .install-phone .ph img{width:18px!important;height:auto!important;max-width:none;margin:0;border-radius:0}

@@ -47,8 +47,7 @@ ${DEMO ? '<div class="topbar" style="background:#2A1C10;color:#fff">وضع ال�
   <a class="brand" href="index.html"><img src="mark_gold.png" alt="شعار المعتق للعود"><span><b>المعتق للعود</b><small>رائحة تكتمل بها الفخامة</small></span></a>
   <nav class="main-nav" aria-label="القائمة الرئيسية">${nav.map(([h, k, l]) => `<a href="${h}" class="${page === k ? 'active' : ''}">${k === 'auction' ? '<span class="dot"></span>' : ''}${l}</a>`).join('')}</nav>
   <div class="header-actions">
-    <button class="icon-btn hidden" id="installBtn" aria-label="أضف التطبيق إلى الشاشة الرئيسية" title="أضف التطبيق إلى الشاشة الرئيسية"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 8.5v6M9 11.5h6"/><path d="M10.5 18.5h3"/></svg></button>
-    <button class="icon-btn" id="cartBtn" aria-label="السلة">${icons.bag}<span class="badge-count hidden" id="cartCount">0</span></button>
+    ${page === 'retail' ? `<button class="icon-btn" id="cartBtn" aria-label="السلة">${icons.bag}<span class="badge-count hidden" id="cartCount">0</span></button>` : ''}
     <span id="userArea"></span>
   </div>
 </div></header>`);
@@ -56,10 +55,10 @@ ${DEMO ? '<div class="topbar" style="background:#2A1C10;color:#fff">وضع ال�
 document.body.insertAdjacentHTML('beforeend', `
 <footer class="site-footer" style="border-top:1px solid var(--line);margin-top:64px"><div class="wrap">
   <div class="col" style="flex:1 1 260px"><img src="logo_gold.png" alt="المعتق للعود"><span class="muted">رائحة تكتمل بها الفخامة.</span></div>
-  <div class="col"><b>تسوّق</b><a href="auction.html">المزاد المباشر</a><a href="wholesale.html">الجملة</a><a href="retail.html">التجزئة</a></div>
-  <div class="col"><b>المساعدة</b><a href="terms.html">شروط المزاد</a><a href="terms.html#shipping">الشحن والاسترجاع</a></div>
-  <div class="col"><b>تواصل</b><span id="ftWa">واتساب: ${esc(CONTACT.whatsapp)}</span><span id="ftEm">${esc(CONTACT.email)}</span><span id="ftCr">السجل التجاري: ${esc(CONTACT.cr)}</span></div>
-</div><div class="copy">© ${new Date().getFullYear()} المعتق للعود — جميع الحقوق محفوظة</div></footer>`);
+  <div class="col"><b>تسوّق</b><a href="auction.html">المزاد المباشر</a></div>
+  <div class="col"><b>المساعدة</b><a href="terms.html">شروط المزاد</a></div>
+  <div class="col"><b>تواصل</b><span id="ftWa">واتساب: ${esc(CONTACT.whatsapp)}</span><span id="ftEm">almutiqoud@gmail.com</span><span id="ftCr">السجل التجاري: ${esc(CONTACT.cr)}</span></div>
+</div><div class="install-row hidden" id="installRow"><button type="button" class="install-phone" id="installBtn" aria-label="أضف المعتق إلى الشاشة الرئيسية"><span class="ph" aria-hidden="true"><img src="mark_gold.png" alt=""></span><span><b>أضف المعتق إلى شاشتك</b><small>افتح المنصة بلمسة مثل التطبيق</small></span></button></div><div class="copy">© ${new Date().getFullYear()} المعتق للعود — جميع الحقوق محفوظة</div></footer>`);
 
 function renderUserArea() {
   const el = document.getElementById('userArea'); if (!el) return;
@@ -67,7 +66,6 @@ function renderUserArea() {
   if (!u) { el.innerHTML = '<span style="display:flex;gap:8px;align-items:center"><button class="btn btn-gold btn-sm" id="loginBtn">تسجيل الدخول</button></span>'; el.querySelector('#loginBtn').onclick = () => openAuth(); return; }
   el.innerHTML = `<span style="display:flex;gap:8px;align-items:center">
     ${u.paddle ? `<span class="paddle-chip" title="رقم مزايدتك"><b>${u.paddle}</b>رقمك</span>` : ''}
-    <a class="icon-btn" href="messages.html" aria-label="الرسائل" title="الرسائل"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4V5Z"/></svg></a>
     ${u.status === 'pending' ? '<span class="pend-chip" title="حسابك قيد المراجعة">بانتظار الاعتماد</span>' : ''}
     ${u.isAdmin ? '<a class="btn btn-line btn-sm" href="admin.html">التحكم</a>' : ''}
     <button class="btn btn-line btn-sm" id="logoutBtn">خروج</button></span>`;
@@ -221,10 +219,10 @@ function openCart() {
   };
   renderCart();
 }
-document.getElementById('cartBtn').onclick = openCart;
+{ const cb = document.getElementById('cartBtn'); if (cb) cb.onclick = openCart; }
 watchSettings((c) => {
   const set = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
-  set('ftWa', 'واتساب: ' + (c.whatsapp || '')); set('ftEm', c.email || ''); set('ftCr', 'السجل التجاري: ' + (c.cr || ''));
+  set('ftWa', 'واتساب: ' + (c.whatsapp || '')); set('ftCr', 'السجل التجاري: ' + (c.cr || ''));
 });
 renderCartCount(); renderUserArea();
 
@@ -239,35 +237,24 @@ export function shrinkImage(file, max = 1000, q = 0.72) {
   });
 }
 
-/* ---------------- أيقونة «أضف للشاشة الرئيسية» ---------------- */
+/* ---------------- زر «أضف المعتق إلى شاشتك» أسفل الصفحة ---------------- */
 (() => {
-  const btn = document.getElementById('installBtn'); if (!btn) return;
+  const btn = document.getElementById('installBtn'), row = document.getElementById('installRow'); if (!btn) return;
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   if (standalone) return; // مفتوح من الأيقونة أصلاً
-  btn.classList.remove('hidden');
+  row.classList.remove('hidden');
   let deferred = null;
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; });
-  window.addEventListener('appinstalled', () => { btn.classList.add('hidden'); toast('تمت إضافة المعتق إلى الشاشة الرئيسية'); });
-  const ua = navigator.userAgent;
-  const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const shareIc = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+  window.addEventListener('appinstalled', () => { row.classList.add('hidden'); toast('تمت إضافة المعتق إلى الشاشة الرئيسية'); });
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   btn.onclick = async () => {
+    // أندرويد/كروم: نافذة التثبيت مباشرة
     if (deferred) { deferred.prompt(); try { await deferred.userChoice; } catch {} deferred = null; return; }
-    const steps = ios
-      ? `<li>افتح الموقع في متصفح <b>Safari</b>.</li><li>اضغط زر المشاركة ${shareIc} (أسفل الشاشة في الجوال، وأعلاها في الآيباد).</li><li>اختر <b>«إضافة إلى الشاشة الرئيسية»</b>.</li><li>اضغط <b>«إضافة»</b> — تظهر أيقونة المعتق على شاشتك.</li>`
-      : `<li>افتح الموقع في متصفح <b>Chrome</b>.</li><li>اضغط قائمة النقاط الثلاث <b>⋮</b> أعلى الشاشة.</li><li>اختر <b>«إضافة إلى الشاشة الرئيسية»</b> أو <b>«تثبيت التطبيق»</b>.</li><li>اضغط <b>«إضافة»</b> — تظهر أيقونة المعتق على شاشتك.</li>`;
-    const o = document.createElement('div'); o.className = 'overlay';
-    o.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="instT" style="max-width:420px">
-      <button class="icon-btn close" aria-label="إغلاق">${icons.x}</button>
-      <div style="text-align:center"><img src="apple-touch-icon.png" alt="" width="76" height="76" style="border-radius:18px;box-shadow:0 4px 14px rgba(0,0,0,.25)"></div>
-      <h2 id="instT" style="text-align:center;margin-top:12px">أضف المعتق إلى شاشتك</h2>
-      <p class="muted" style="text-align:center;margin-top:-4px">افتح المنصة بلمسة واحدة مثل التطبيق</p>
-      <ol style="line-height:2.1;padding-inline-start:22px">${steps}</ol>
-      <button class="btn btn-gold" style="width:100%" id="instOk">تم</button></div>`;
-    document.body.appendChild(o);
-    const close = () => o.remove();
-    o.querySelector('.close').onclick = close; o.querySelector('#instOk').onclick = close;
-    o.addEventListener('click', (e) => { if (e.target === o) close(); });
+    // آيفون/آيباد: Safari لا يسمح بالإضافة من داخل الموقع، فنُظهر تلميحاً قصيراً فوق زر المشاركة
+    const old = document.getElementById('instHint'); if (old) { old.remove(); return; }
+    const h = document.createElement('div'); h.id = 'instHint'; h.className = 'inst-hint';
+    h.innerHTML = ios ? 'اضغط زر المشاركة <b>⬆︎</b> في Safari ثم <b>«إضافة إلى الشاشة الرئيسية»</b>' : 'من قائمة المتصفح <b>⋮</b> اختر <b>«إضافة إلى الشاشة الرئيسية»</b>';
+    document.body.appendChild(h); h.onclick = () => h.remove(); setTimeout(() => h.remove(), 7000);
   };
 })();
 

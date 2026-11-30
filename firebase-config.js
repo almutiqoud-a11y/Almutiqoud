@@ -32,7 +32,7 @@ export const PAYMENT = {
 export const CONTACT = {
   whatsapp: "[رقم الواتساب]",
   whatsappIntl: "",               // رقم الواتساب بالصيغة الدولية بدون + مثل 9665XXXXXXXX
-  email: "[البريد الإلكتروني]",
+  email: "almutiqoud@gmail.com",
   cr: "[السجل التجاري]"
 };
 
