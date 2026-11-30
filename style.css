@@ -616,3 +616,20 @@ tbody tr:nth-child(even){background:var(--soft)}
 .install-phone .ph{width:22px;height:36px;border-radius:6px}
 .site-footer .install-phone .ph img{width:13px!important}
 @media (max-width:640px){.stage-wrap .controls .st-line{font-size:11px;line-height:1.35}.stage-wrap .bc-dock.docked .live-pill{padding:7px 11px;font-size:12px}}
+/* الشكل البيضاوي: اسم القاعة ورقمها أقصى اليسار، والمتواجدون أقصى اليمين */
+.scr .hallnm{display:none!important}
+.photo .aud-count#audCount{left:auto;right:12px}
+.photo .hall-pill{left:12px;right:auto;color:#E8C77E;border-color:#C9A45C}
+@media (max-width:640px){
+  .photo .aud-count{top:14px;bottom:auto}
+  .photo .aud-count#audCount{left:auto;right:10px}
+  .photo .hall-pill{left:10px;right:auto}
+}
+@media (min-width:641px){.photo .aud-count{top:14px;bottom:auto}}
+/* البيضاويان بحجم أصغر وبلون واحد: بني الشاشة مع كتابة بيج */
+.photo .aud-count,.photo .hall-pill{background:#2A1A0E;color:#F4EBDD;border:1px solid #6B5236;font:600 11px/1.4 var(--fb);padding:2px 10px}
+@media (max-width:640px){
+  .photo .aud-count{top:16px}
+  .stage-wrap .hside{top:4px;gap:20px}
+}
+.photo .aud-count,.photo .hall-pill{font-size:10px;padding:1px 8px;line-height:1.5}

@@ -50,7 +50,7 @@
           <div class="v" id="leader2">—</div><div class="v" id="price2">—</div><div class="v" id="open">—</div><div class="v" id="timer">--:--</div>
         </div>
         <div class="scr-end hidden" id="endBox"><b>انتهى المزاد</b><span id="endLine"></span></div>
-      </div><div class="aud-in" id="paddles" aria-label="مضارب الحاضرين"></div><span class="aud-count" id="audCount"></span></div>
+      </div><div class="aud-in" id="paddles" aria-label="مضارب الحاضرين"></div><span class="aud-count" id="audCount"></span><span class="aud-count hall-pill" id="hallPill"></span></div>
       <div class="mob-row" id="mobRow" aria-label="مضارب الحاضرين"></div>
     <div class="controls">
       <div class="grp">
@@ -101,6 +101,9 @@ const $ = (id) => document.getElementById(id);
 const HALL = hallOf(new URLSearchParams(location.search).get('hall')).id;
 document.title = hallOf(HALL).name + ' — مزاد المعتق للعود';
 $('scrHall').textContent = hallOf(HALL).name;
+// رقم القاعة الثابت: الرياض 1، الدولية 2، الحجاز 3، الشرق 4، الجنوب 5، الشمال 6
+const HALL_NO = { riyadh: 1, intl: 2, hijaz: 3, east: 4, south: 5, north: 6 };
+$('hallPill').textContent = `${hallOf(HALL).name.replace(/^(القاعة|قاعة) /, '')} (${HALL_NO[HALL] || ''})`;
 import('./live.js').then((m) => m.mountScreenLive(document.querySelector('.scr'), { hall: HALL, getUser: () => currentUser, dock: $('liveSlot') }));
 // يظهر اسم القاعة بشكل كبير عند الدخول وعند بدء كل مزاد
 function showHall(sub) {
@@ -183,7 +186,7 @@ function paintPaddles() {
   const people = present.slice().sort((x, y) => x.joinedAt - y.joinedAt).map((x) => x.paddle);
   const seated = [...new Set(people)];
   if (leader != null && !seated.includes(leader)) seated.push(leader);
-  $('audCount').textContent = `في القاعة: ${present.length}`;
+  $('audCount').textContent = `المتواجدون: ${present.length}`;
   const raise = leader !== lastLeader; lastLeader = leader;
   $('paddles').innerHTML = SEATS.map((s, i) => {
     const p = seated[i], isL = p != null && p === leader, isMe = p != null && me != null && p === me;
